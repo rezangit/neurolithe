@@ -66,6 +66,12 @@ Example call:
 
 ## Behavior
 
+- `k` defaults to 30. Facts are one sentence each; for a question that
+  combines several facts (who, when and why; a list; a comparison), ask for
+  50 or more.
+- A fact is matched by its text and by the questions it answers (written at
+  extraction, by `store_memory` callers, or by `neurolithe enrich`), in both
+  the keyword and the vector leg. Only the fact text is returned.
 - Direct hits are ranked by combined vector and keyword score. Their 1-hop
   neighbours follow, filling only slots the direct hits left free.
 - Entity nodes (the people, places and things facts are linked to) are never

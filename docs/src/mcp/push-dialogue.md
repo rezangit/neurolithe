@@ -43,7 +43,14 @@ their limits and the tool's annotations.
 4. Extracts facts and relationships into the graph. This needs a chat LLM.
    The extractor sees the turn's date (`timestamp`, else today) and the
    session's previous turns (`[stm] extraction_context_turns`, default 4), so
-   facts name who they are about and carry absolute dates.
+   facts name who they are about. In the same call it writes, for each fact,
+   2–3 short questions the fact answers (a reply carries the question it
+   replied to); they make the fact findable by those questions and are never
+   returned. Relative times are kept as said and anchored by code with the
+   turn's date: "Ana went camping two weekends ago ("two weekends ago", said
+   2023-07-17 = 2023-07-08 to 2023-07-09)." Expressions code can't resolve
+   ("last summer") keep the phrase and the date only. Speech acts ("Ana asked
+   Ben about…") are not stored as facts.
 5. Returns `[summary] + [recent messages] + [relevant graph facts]`.
 
 If extraction fails, or no chat LLM is configured, the call **still succeeds**

@@ -80,6 +80,11 @@ pub enum Command {
     /// Re-embed the selected workspace (--workspace) with the configured
     /// embedder, after changing embedding model. Backs up both stores first.
     Reembed,
+    /// Give the selected workspace's facts that have none the questions they
+    /// answer, so they are found by those questions too (facts stored before
+    /// 0.6). One model call per stored dialogue turn, or per 20 facts without
+    /// one. Can run while the server is up; rerun to retry failures.
+    Enrich,
     /// Print the MCP tool reference: Markdown (the docs page) or the
     /// `tools/list` JSON. Reads no config.
     Tools {
@@ -201,6 +206,11 @@ pub fn main_entry() -> Result<i32> {
                 let models = crate::daemon::build_models(&config);
                 reembed_command(&config, models.embedder, &mut std::io::stdout()).await
             })?;
+            Ok(0)
+        }
+        Some(Command::Enrich) => {
+            let config = load_config(&opts)?;
+            run_local(enrich_command(&config, &mut std::io::stdout()))?;
             Ok(0)
         }
         Some(Command::Tools { markdown: _, json }) => {
@@ -560,6 +570,47 @@ pub async fn reembed_command(
     )?;
     for backup in &report.backups {
         writeln!(out, "Backup: {}", backup.display())?;
+    }
+    Ok(())
+}
+
+/// `neurolithe enrich`: backfill the questions of the selected workspace's
+/// facts (see `application::enrich`). Opens the workspace like a server
+/// does (shared lease), so it can run beside one.
+pub async fn enrich_command(config: &AppConfig, out: &mut dyn Write) -> Result<()> {
+    let models = crate::daemon::build_models(config);
+    let Some(chat) = models.chat.clone() else {
+        bail!(
+            "enrich needs a chat model to write the questions: configure [llm] provider and \
+             its API key"
+        );
+    };
+    let identity = crate::daemon::resolve_identity(models.embedder.as_ref()).await?;
+    let dir = existing_workspace(config, &config.workspace)?;
+    let (stores, notes) = crate::infrastructure::database::open_workspace_stores(&dir, &identity)?;
+    for note in &notes {
+        writeln!(out, "{note}")?;
+    }
+    let repo = crate::infrastructure::repository::SqliteMemoryRepository::new(stores.stm);
+    let report = crate::application::enrich::enrich_facts(
+        &repo,
+        models.embedder.as_ref(),
+        chat.as_ref(),
+        &crate::domain::models::TenantId(crate::domain::models::WORKSPACE_TENANT.to_string()),
+        config.learning().context_turns,
+    )
+    .await?;
+    drop(stores.lease);
+    writeln!(
+        out,
+        "Enriched workspace {:?}: {} of {} fact(s) got questions ({} model call(s), {} failed)",
+        config.workspace, report.enriched, report.facts, report.model_calls, report.failed_calls
+    )?;
+    if report.failed_calls > 0 {
+        writeln!(
+            out,
+            "Run `neurolithe enrich` again to retry the facts skipped."
+        )?;
     }
     Ok(())
 }

@@ -181,24 +181,35 @@ impl NeurolitheApp {
         Ok(())
     }
 
-    /// Store an explicit fact directly (bypasses LLM extraction) — Blueprint store_memory tool
+    /// Store an explicit fact directly (bypasses LLM extraction) — the
+    /// store_memory tool. `questions` are the questions it answers, if the
+    /// caller gives any.
     pub async fn store_explicit_fact(
         &self,
         tenant_id: &str,
         fact_text: &str,
         tags: &[String],
+        questions: &[String],
         ccl: &str,
     ) -> Result<()> {
-        let embedding = self.embedder.embed_text(fact_text).await?;
+        use crate::domain::fact_key;
+        // The questions the caller says the fact answers: searchable with
+        // it, never returned (see `domain::fact_key`).
+        let questions = fact_key::clean_questions(questions);
+        let embedding = self
+            .embedder
+            .embed_text(&fact_key::search_text(fact_text, &questions))
+            .await?;
+        let mut payload = serde_json::json!({ "fact": fact_text, "tags": tags });
+        if !questions.is_empty() {
+            payload[fact_key::QUESTIONS_KEY] = serde_json::json!(questions);
+        }
 
         let node = MemoryNode {
             id: None,
             tenant_id: TenantId(tenant_id.to_string()),
             source_episode_id: None,
-            payload: serde_json::json!({
-                "fact": fact_text,
-                "tags": tags
-            }),
+            payload,
             status: "active".into(),
             ccl: ccl.to_string(),
             is_explicit: true,
@@ -292,6 +303,8 @@ mod tests {
                 ccl: "reality".into(),
                 tags: vec!["t".into()],
                 relationships: vec![],
+                questions: vec![],
+                when: None,
             }])
         }
         async fn generate_ccl_description(&self, _n: &str, _c: &str) -> Result<String> {
@@ -521,6 +534,8 @@ mod tests {
                 ccl: "reality".into(),
                 tags: vec![],
                 relationships: vec![],
+                questions: vec![],
+                when: None,
             }])
         }
         async fn generate_ccl_description(&self, _n: &str, _c: &str) -> Result<String> {

@@ -216,12 +216,21 @@ fn fts_fact_sql(payload: &str) -> String {
     )
 }
 
-fn fts_tags_sql(payload: &str) -> String {
+fn fts_list_sql(payload: &str, key: &str) -> String {
     format!(
-        "CASE WHEN json_valid({payload}) AND json_type({payload}, '$.tags') = 'array' \
-         THEN COALESCE((SELECT group_concat(value, ' ') FROM json_each({payload}, '$.tags')), '') \
+        "CASE WHEN json_valid({payload}) AND json_type({payload}, '$.{key}') = 'array' \
+         THEN COALESCE((SELECT group_concat(value, ' ') FROM json_each({payload}, '$.{key}')), '') \
          ELSE '' END"
     )
+}
+
+fn fts_tags_sql(payload: &str) -> String {
+    fts_list_sql(payload, "tags")
+}
+
+/// The questions a fact answers (see `domain::fact_key`), as one text.
+fn fts_questions_sql(payload: &str) -> String {
+    fts_list_sql(payload, crate::domain::fact_key::QUESTIONS_KEY)
 }
 
 /// The keyword tokenizer of every STM index: Porter stemming over unicode
@@ -230,10 +239,10 @@ const STM_TOKENIZE: &str = "tokenize = 'porter unicode61 remove_diacritics 2'";
 
 /// The STM search indexes (STM schema v4), idempotent:
 ///
-/// - `fts_nodes(fact, tags)`: the keyword index over node facts. Earlier
-///   stores indexed the whole JSON payload (keys, `dataId`, content hash)
-///   with the literal tokenizer; such an index is dropped and rebuilt from
-///   `nodes`.
+/// - `fts_nodes(fact, tags, questions)`: the keyword index over node facts
+///   and the questions they answer. Earlier stores indexed the whole JSON
+///   payload with the literal tokenizer (before v4) or had no `questions`
+///   column (before v5); such an index is dropped and rebuilt from `nodes`.
 /// - `fts_episodes(raw_dialogue)` (external content on `episodes`) and
 ///   `vec_episodes`: dialogue turns become searchable by keyword and meaning
 ///   (an episode's vector is written when it is pushed; turns stored before
@@ -248,39 +257,47 @@ pub fn create_stm_search_indexes(conn: &Connection, dim: usize) -> rusqlite::Res
         )
         .optional()?
     };
+    // Before v4 the index was literal; before v5 it had no questions column.
     let legacy = fts_sql
         .as_deref()
-        .is_some_and(|sql| !sql.contains("porter"));
+        .is_some_and(|sql| !sql.contains("porter") || !sql.contains("questions"));
     conn.execute_batch(
         "DROP TRIGGER IF EXISTS nodes_ai;
          DROP TRIGGER IF EXISTS nodes_ad;
          DROP TRIGGER IF EXISTS nodes_au;",
     )?;
     if legacy {
-        conn.execute("DROP TABLE fts_nodes", [])?;
+        conn.execute_batch(
+            "DROP TRIGGER IF EXISTS nodes_fts_ai;
+             DROP TRIGGER IF EXISTS nodes_fts_ad;
+             DROP TRIGGER IF EXISTS nodes_fts_au;
+             DROP TABLE fts_nodes;",
+        )?;
     }
     let rebuild = legacy || fts_sql.is_none();
     conn.execute_batch(&format!(
-        "CREATE VIRTUAL TABLE IF NOT EXISTS fts_nodes USING fts5(fact, tags, {STM_TOKENIZE});
+        "CREATE VIRTUAL TABLE IF NOT EXISTS fts_nodes USING fts5(fact, tags, questions, {STM_TOKENIZE});
          CREATE TRIGGER IF NOT EXISTS nodes_fts_ai AFTER INSERT ON nodes BEGIN
-             INSERT INTO fts_nodes(rowid, fact, tags) VALUES (new.id, {nf}, {nt});
+             INSERT INTO fts_nodes(rowid, fact, tags, questions) VALUES (new.id, {nf}, {nt}, {nq});
          END;
          CREATE TRIGGER IF NOT EXISTS nodes_fts_ad AFTER DELETE ON nodes BEGIN
              DELETE FROM fts_nodes WHERE rowid = old.id;
          END;
          CREATE TRIGGER IF NOT EXISTS nodes_fts_au AFTER UPDATE OF payload ON nodes BEGIN
              DELETE FROM fts_nodes WHERE rowid = old.id;
-             INSERT INTO fts_nodes(rowid, fact, tags) VALUES (new.id, {nf}, {nt});
+             INSERT INTO fts_nodes(rowid, fact, tags, questions) VALUES (new.id, {nf}, {nt}, {nq});
          END;",
         nf = fts_fact_sql("new.payload"),
         nt = fts_tags_sql("new.payload"),
+        nq = fts_questions_sql("new.payload"),
     ))?;
     if rebuild {
         conn.execute(
             &format!(
-                "INSERT INTO fts_nodes(rowid, fact, tags) SELECT id, {}, {} FROM nodes",
+                "INSERT INTO fts_nodes(rowid, fact, tags, questions) SELECT id, {}, {}, {} FROM nodes",
                 fts_fact_sql("payload"),
-                fts_tags_sql("payload")
+                fts_tags_sql("payload"),
+                fts_questions_sql("payload")
             ),
             [],
         )?;

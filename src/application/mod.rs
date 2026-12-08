@@ -1,6 +1,7 @@
 pub mod app;
 pub mod distill;
 pub mod documents;
+pub mod enrich;
 pub mod ingestion;
 pub mod introspection;
 pub mod ltm_placement;

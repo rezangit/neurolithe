@@ -1,8 +1,8 @@
 //! What the fact extractor reads for one dialogue turn: the new message, the
 //! date it was said, and the turns just before it in the same session.
 //!
-//! The extractor needs all three. Without the date it can't turn "last
-//! Saturday" into a date; without the earlier turns it can't tell who "she"
+//! The extractor needs all three. The date tells it when "last Saturday"
+//! was said (code anchors the expression, see `domain::when`); without the earlier turns it can't tell who "she"
 //! is or what "it" refers to, and writes facts that make no sense on their
 //! own. The format is plain text, read by the extraction prompt (see
 //! `infrastructure::llm`).
@@ -42,8 +42,7 @@ fn said_at(episode: &Episode) -> Option<&str> {
 /// earlier day keeps that day.
 pub fn extractor_input(message: &str, message_time: &str, context: &[Episode]) -> String {
     let mut out = format!(
-        "Message date: {} (resolve relative dates such as \"yesterday\" or \"last week\" \
-         against it)\n\n",
+        "Message date: {} (relative dates such as \"yesterday\" are anchored to it)\n\n",
         date_of(message_time)
     );
     if !context.is_empty() {
@@ -62,6 +61,29 @@ pub fn extractor_input(message: &str, message_time: &str, context: &[Episode]) -
     out.push_str(MESSAGE_HEADING);
     out.push('\n');
     out.push_str(message.trim());
+    out
+}
+
+/// Heading of the numbered facts in [`questions_input`].
+pub const FACTS_HEADING: &str = "Facts (write questions for each):";
+
+/// The input for writing the questions of stored `facts`: the turn they were
+/// taken from (`said_at`, its earlier turns, the message), when known, then
+/// the facts numbered from 1.
+pub fn questions_input(source: Option<(&str, &str, &[Episode])>, facts: &[String]) -> String {
+    let mut out = match source {
+        Some((message, said_at, context)) => {
+            let mut s = extractor_input(message, said_at, context);
+            s.push_str("\n\n");
+            s
+        }
+        None => String::new(),
+    };
+    out.push_str(FACTS_HEADING);
+    out.push('\n');
+    for (i, fact) in facts.iter().enumerate() {
+        out.push_str(&format!("{}. {}\n", i + 1, fact.trim()));
+    }
     out
 }
 
@@ -139,6 +161,29 @@ mod tests {
     fn free_form_timestamps_pass_through() {
         let input = extractor_input("x", "8 May 2023", &[]);
         assert!(input.starts_with("Message date: 8 May 2023 "));
+    }
+
+    #[test]
+    fn questions_input_numbers_the_facts_after_their_turn() {
+        let input = questions_input(
+            Some((
+                "Caroline: Researching adoption agencies!",
+                "2023-07-17",
+                &[turn("Melanie: Any fun plans for the summer?", None)],
+            )),
+            &[
+                "Caroline is researching adoption agencies.".into(),
+                "B".into(),
+            ],
+        );
+        assert!(input.contains("Melanie: Any fun plans for the summer?"));
+        let msg = input.find(MESSAGE_HEADING).unwrap();
+        let facts = input.find(FACTS_HEADING).unwrap();
+        assert!(msg < facts);
+        assert!(input.ends_with("1. Caroline is researching adoption agencies.\n2. B\n"));
+
+        let bare = questions_input(None, &["A".into()]);
+        assert_eq!(bare, format!("{FACTS_HEADING}\n1. A\n"));
     }
 
     #[test]

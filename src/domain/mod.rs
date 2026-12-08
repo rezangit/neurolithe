@@ -1,6 +1,7 @@
 pub mod cognition;
 pub mod decay;
 pub mod extraction;
+pub mod fact_key;
 pub mod ltm;
 pub mod models;
 pub mod passage;
@@ -8,3 +9,4 @@ pub mod ports;
 pub mod ranking;
 pub mod thresholds;
 pub mod tuning;
+pub mod when;

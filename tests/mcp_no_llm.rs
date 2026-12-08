@@ -69,3 +69,46 @@ fn memory_works_without_a_chat_llm() {
     let (code, stderr) = server.shutdown();
     assert_eq!(code, Some(0), "{stderr}");
 }
+
+/// store_memory's optional `questions` make the fact findable by them
+/// (keyword leg and vector) without being returned.
+#[test]
+fn store_memory_questions_are_searchable_not_returned() {
+    let llm = FakeLlm::start();
+    let home = no_chat_home(&llm);
+    let mut server = home.spawn_mcp(&[], &[]);
+    server.initialize();
+
+    let res = server.call_tool(
+        "store_memory",
+        json!({
+            "fact_text": "Ana is researching adoption agencies.",
+            "questions": ["What are Ana's plans for the summer?"]
+        }),
+    );
+    assert!(!res.is_error, "{}", res.text);
+    let res = server.call_tool(
+        "store_memory",
+        json!({"fact_text": "Ben fixed the kitchen sink."}),
+    );
+    assert!(!res.is_error, "{}", res.text);
+
+    // "summer" appears only in the questions.
+    let res = server.call_tool("query_memory", json!({"query": "summer", "k": 1}));
+    assert!(!res.is_error, "{}", res.text);
+    assert!(
+        res.text.contains("Ana is researching adoption agencies."),
+        "{}",
+        res.text
+    );
+    assert!(!res.text.contains("plans for the summer"), "{}", res.text);
+
+    // A malformed list is refused like tags.
+    let res = server.call_tool(
+        "store_memory",
+        json!({"fact_text": "x", "questions": "not a list"}),
+    );
+    assert!(res.is_error, "{}", res.text);
+    let (code, stderr) = server.shutdown();
+    assert_eq!(code, Some(0), "{stderr}");
+}

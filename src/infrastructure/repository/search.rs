@@ -16,12 +16,12 @@ use rusqlite::types::ToSql;
 use rusqlite::{Connection, params};
 
 /// The `nodes` columns [`row_to_node`] maps, in order.
-const NODE_COLUMNS: &str = "n.id, n.tenant_id, n.source_episode_id, n.payload, n.status, n.ccl, \
+pub(super) const NODE_COLUMNS: &str = "n.id, n.tenant_id, n.source_episode_id, n.payload, n.status, n.ccl, \
      n.is_explicit, n.support_count, n.relevance_score, n.context_key";
 
 /// Map the first ten columns of a row selected with [`NODE_COLUMNS`] to a
 /// [`MemoryNode`]. An unparseable payload reads as JSON `null`.
-fn row_to_node(row: &rusqlite::Row) -> rusqlite::Result<MemoryNode> {
+pub(super) fn row_to_node(row: &rusqlite::Row) -> rusqlite::Result<MemoryNode> {
     let payload_str: String = row.get(3)?;
     Ok(MemoryNode {
         id: Some(row.get(0)?),

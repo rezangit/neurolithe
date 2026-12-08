@@ -74,10 +74,10 @@ impl StoreKind {
     }
 }
 
-/// STM schema version: 4 (v1 base schema + meta, v2 single tenant, v3 graph
+/// STM schema version: 5 (v1 base schema + meta, v2 single tenant, v3 graph
 /// and dataId indexes, v4 stemmed fact index + searchable dialogue + entity
-/// kind).
-pub const STM_SCHEMA_VERSION: i64 = 4;
+/// kind, v5 searchable fact questions).
+pub const STM_SCHEMA_VERSION: i64 = 5;
 /// LTM schema version: 3 (v1 base schema + meta, v2 full-text document
 /// bodies, v3 stemmed document index).
 pub const LTM_SCHEMA_VERSION: i64 = 3;
@@ -99,6 +99,7 @@ const STM_MIGRATIONS: &[Migration] = &[
     stm_v2_single_tenant,
     stm_v3_indexes,
     stm_v4_search,
+    stm_v5_questions,
 ];
 const LTM_MIGRATIONS: &[Migration] = &[ltm_v1_base, ltm_v2_document_bodies, ltm_v3_stemming];
 
@@ -196,6 +197,32 @@ fn stm_v4_search(tx: &Transaction, ctx: &mut MigrationCtx) -> Result<()> {
     }
     if entities > 0 {
         tracing::info!("marked {entities} relationship target(s) as entity nodes");
+    }
+    Ok(())
+}
+
+/// v5: the keyword index gets a `questions` column — the questions each fact
+/// answers (see `domain::fact_key`) — and is rebuilt from `nodes`. Facts
+/// stored before this version have no questions; `neurolithe enrich` writes
+/// them.
+fn stm_v5_questions(tx: &Transaction, ctx: &mut MigrationCtx) -> Result<()> {
+    let dim = vec_table_dim(tx, "vec_nodes")?.unwrap_or(ctx.dim);
+    init_schema(tx, dim)?;
+    let facts: i64 = tx.query_row(
+        "SELECT COUNT(*) FROM nodes
+         WHERE status = 'active' AND json_valid(payload)
+           AND json_extract(payload, '$.kind') IS NULL
+           AND json_extract(payload, '$.dataId') IS NULL
+           AND json_extract(payload, '$.questions') IS NULL",
+        [],
+        |r| r.get(0),
+    )?;
+    if facts > 0 {
+        ctx.warnings.push(format!(
+            "{facts} active fact(s) stored before this version are found by their own words \
+             only. To make them findable by the questions they answer too, run \
+             `neurolithe enrich` (one model call per dialogue turn or per 20 facts)."
+        ));
     }
     Ok(())
 }
@@ -1033,7 +1060,7 @@ mod tests {
     fn fresh_stm_store_has_graph_and_data_id_indexes() {
         let conn = init_db(None as Option<&String>).unwrap();
         prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
-        assert_eq!(STM_SCHEMA_VERSION, 4);
+        assert_eq!(STM_SCHEMA_VERSION, 5);
         assert_eq!(stm_indexes(&conn), ALL_STM_INDEXES);
     }
 
@@ -1053,7 +1080,10 @@ mod tests {
 
         let report = prepare_store(&conn, StoreKind::Stm, Some(&path), &ident("m", 4)).unwrap();
 
-        assert_eq!((report.from_version, report.to_version), (2, 4));
+        assert_eq!(
+            (report.from_version, report.to_version),
+            (2, STM_SCHEMA_VERSION)
+        );
         assert!(report.backup.is_some(), "an existing store is backed up");
         assert!(report.warnings.is_empty(), "{:?}", report.warnings);
         assert_eq!(stm_indexes(&conn), ALL_STM_INDEXES);
@@ -1085,7 +1115,7 @@ mod tests {
 
         let report = prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
 
-        assert_eq!(report.to_version, 4);
+        assert_eq!(report.to_version, STM_SCHEMA_VERSION);
         assert_eq!(stm_indexes(&conn), ["idx_edges_source", "idx_edges_target"]);
         let warning = report
             .warnings
@@ -1118,7 +1148,10 @@ mod tests {
 
         // Still malformed: the next open warns again and doesn't fail.
         let again = prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
-        assert_eq!((again.from_version, again.to_version), (4, 4));
+        assert_eq!(
+            (again.from_version, again.to_version),
+            (STM_SCHEMA_VERSION, STM_SCHEMA_VERSION)
+        );
         assert!(
             again.warnings.iter().any(|w| w.contains("dataId")),
             "{:?}",
@@ -1185,7 +1218,10 @@ mod tests {
         .unwrap();
 
         let report = prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
-        assert_eq!((report.from_version, report.to_version), (3, 4));
+        assert_eq!(
+            (report.from_version, report.to_version),
+            (3, STM_SCHEMA_VERSION)
+        );
         assert!(
             report.warnings.iter().any(|w| w.contains("reembed")),
             "{:?}",
@@ -1238,7 +1274,66 @@ mod tests {
 
         // Idempotent.
         let again = prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
-        assert_eq!((again.from_version, again.to_version), (4, 4));
+        assert_eq!(
+            (again.from_version, again.to_version),
+            (STM_SCHEMA_VERSION, STM_SCHEMA_VERSION)
+        );
+    }
+
+    /// v4 → v5: the fact index gains a `questions` column, rebuilt from the
+    /// stored facts, and the migration points at `neurolithe enrich` for
+    /// facts that have none.
+    #[test]
+    fn v4_store_migrates_to_v5_questions() {
+        let conn = init_db(None as Option<&String>).unwrap();
+        prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
+        conn.execute_batch(
+            "DROP TRIGGER nodes_fts_ai; DROP TRIGGER nodes_fts_ad; DROP TRIGGER nodes_fts_au;
+             DROP TABLE fts_nodes;
+             CREATE VIRTUAL TABLE fts_nodes USING fts5(fact, tags, tokenize = 'porter unicode61 remove_diacritics 2');
+             CREATE TRIGGER nodes_fts_ai AFTER INSERT ON nodes BEGIN
+                 INSERT INTO fts_nodes(rowid, fact, tags) VALUES (new.id, json_extract(new.payload, '$.fact'), '');
+             END;
+             UPDATE meta SET value = '4' WHERE key = 'schema_version';
+             PRAGMA user_version = 4;",
+        )
+        .unwrap();
+        conn.execute_batch(
+            r#"INSERT INTO nodes (tenant_id, payload) VALUES
+                 ('default', '{"fact":"Ana is researching adoption agencies","questions":["What are Ana''s plans for the summer?"]}'),
+                 ('default', '{"fact":"Ben paints"}');"#,
+        )
+        .unwrap();
+
+        let report = prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
+        assert_eq!((report.from_version, report.to_version), (4, 5));
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.contains("1 active fact(s)") && w.contains("neurolithe enrich")),
+            "{:?}",
+            report.warnings
+        );
+        let hits = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(
+            hits("SELECT COUNT(*) FROM fts_nodes WHERE fts_nodes MATCH 'summer'"),
+            1
+        );
+        assert_eq!(
+            hits("SELECT COUNT(*) FROM fts_nodes WHERE fts_nodes MATCH 'questions:plans'"),
+            1
+        );
+        // New rows are indexed with their questions by the new triggers.
+        conn.execute(
+            r#"INSERT INTO nodes (tenant_id, payload) VALUES ('default', '{"fact":"Cy runs","questions":["Which sport does Cy do?"]}')"#,
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            hits("SELECT COUNT(*) FROM fts_nodes WHERE fts_nodes MATCH 'sport'"),
+            1
+        );
     }
 
     /// LTM v2 → v3: document bodies are re-indexed with stemming.

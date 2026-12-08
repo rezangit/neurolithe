@@ -376,12 +376,12 @@ fn tags_prop(description: &str) -> Value {
     })
 }
 
-fn k_prop(max: usize) -> Value {
+fn k_prop(max: usize, default: usize, advice: &str) -> Value {
     json!({
         "type": "integer",
         "minimum": 1,
         "maximum": max,
-        "description": format!("Max results to return; larger values are clamped. Defaults to {DEFAULT_K}.")
+        "description": format!("Max results to return; larger values are clamped. Defaults to {default}.{advice}")
     })
 }
 
@@ -414,6 +414,12 @@ fn store_memory_schema() -> Value {
         json!({
             "fact_text": { "type": "string", "maxLength": MAX_FACT_BYTES, "description": "The factual statement to store." },
             "tags": tags_prop("Tags for categorizing the fact."),
+            "questions": {
+                "type": "array",
+                "items": { "type": "string", "maxLength": MAX_ID_BYTES },
+                "maxItems": MAX_QUESTIONS,
+                "description": "Optional: 2-3 short questions the fact answers, in words other than the fact's own (e.g. 'What are Ana's plans for the summer?'). They make the fact findable by those questions; they are not returned."
+            },
             "ccl": ccl_prop()
         }),
         &["fact_text"],
@@ -424,7 +430,7 @@ fn query_memory_schema() -> Value {
     object(
         json!({
             "query": { "type": "string", "maxLength": MAX_QUERY_BYTES, "description": "What to look for." },
-            "k": k_prop(MAX_K),
+            "k": k_prop(MAX_K, DEFAULT_STM_K, " Facts are one sentence each: use 50 or more for a question that combines several facts (who, when and why; a list; a comparison)."),
             "time_filter": {
                 "type": "object",
                 "description": "Optional temporal bounds.",
@@ -465,7 +471,7 @@ fn recall_ltm_schema() -> Value {
     object(
         json!({
             "query": { "type": "string", "maxLength": MAX_QUERY_BYTES, "description": "What to look for in the archive: a phrase, topic, merchant, or document description." },
-            "k": k_prop(RECALL_MAX_K)
+            "k": k_prop(RECALL_MAX_K, DEFAULT_K, "")
         }),
         &["query"],
     )

@@ -52,10 +52,11 @@ pub async fn call(manager: &WorkspaceManager, tool: &str, args: &Args<'_>) -> Ar
             // Explicit fact storage (bypasses the Sleep pipeline).
             let fact_text = args.req_str("fact_text", MAX_FACT_BYTES)?;
             let tags = args.str_list("tags", MAX_TAGS)?;
+            let questions = args.str_list("questions", MAX_QUESTIONS)?;
             let ccl = args.opt_str("ccl", MAX_ID_BYTES)?.unwrap_or("reality");
             match svc
                 .app
-                .store_explicit_fact(WORKSPACE_TENANT, fact_text, &tags, ccl)
+                .store_explicit_fact(WORKSPACE_TENANT, fact_text, &tags, &questions, ccl)
                 .await
             {
                 Ok(()) => Outcome::Text("Memory fact explicitly stored.".into()),
@@ -160,16 +161,16 @@ fn recall_entries(hits: &[crate::application::ltm_retrieval::RecallResult]) -> V
 }
 
 /// A [`QueryRequest`] from tool arguments, with the shared defaults
-/// (`reality` layer, breadth [`DEFAULT_K`]). Isolation comes from the
+/// (`reality` layer, breadth [`DEFAULT_STM_K`] / [`DEFAULT_K`]). Isolation comes from the
 /// workspace, so the tenant is always [`WORKSPACE_TENANT`]. `query` is
 /// required: an empty query used to reach sqlite-vec and leak its SQL error
 /// (QA-9).
 fn query_request(args: &Args, scope: QueryScope) -> ArgResult<QueryRequest> {
     // LTM recall returns at most RECALL_MAX_K hits; say so in the schema
     // rather than silently returning fewer.
-    let max_k = match scope {
-        QueryScope::Ltm => RECALL_MAX_K,
-        _ => MAX_K,
+    let (max_k, default_k) = match scope {
+        QueryScope::Ltm => (RECALL_MAX_K, DEFAULT_K),
+        _ => (MAX_K, DEFAULT_STM_K),
     };
     // The extras exist on query_memory only (recall_ltm ignores them).
     let stm = scope == QueryScope::Stm;
@@ -177,7 +178,7 @@ fn query_request(args: &Args, scope: QueryScope) -> ArgResult<QueryRequest> {
         scope,
         tenant: WORKSPACE_TENANT.to_string(),
         query: args.req_str("query", MAX_QUERY_BYTES)?.to_string(),
-        k: args.count("k", DEFAULT_K, 1, max_k)?,
+        k: args.count("k", default_k, 1, max_k)?,
         time_filter: args.time_filter()?,
         ccl: args.str_list("ccl_filter", MAX_CCL_FILTER)?,
         context_key: None,

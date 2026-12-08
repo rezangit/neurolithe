@@ -1,3 +1,4 @@
+use crate::domain::fact_key::{QUESTIONS_KEY, questions_of, union_questions};
 use crate::domain::models::{ENTITY_KIND, TenantId};
 use crate::domain::ports::MemoryRepository;
 use crate::domain::ranking::content_terms;
@@ -88,7 +89,7 @@ fn union_tags(a: &serde_json::Value, b: &serde_json::Value) -> Vec<serde_json::V
 }
 
 /// `existing` with every key of `new` overlaid (new values win) and `tags`
-/// unioned — so keys only the existing node carries (e.g. `dataId`,
+/// and `questions` unioned — so keys only the existing node carries (e.g. `dataId`,
 /// `kind`) survive a merge instead of being dropped.
 fn merge_payload(existing: &serde_json::Value, new: &serde_json::Value) -> serde_json::Value {
     let mut merged = match existing {
@@ -103,6 +104,12 @@ fn merge_payload(existing: &serde_json::Value, new: &serde_json::Value) -> serde
     let tags = union_tags(existing, new);
     if !tags.is_empty() {
         merged.insert("tags".into(), serde_json::Value::Array(tags));
+    }
+    // A refinement says everything the old fact did, so the questions the
+    // old one answered still apply.
+    let questions = union_questions(&questions_of(new), &questions_of(existing));
+    if !questions.is_empty() {
+        merged.insert(QUESTIONS_KEY.into(), serde_json::json!(questions));
     }
     serde_json::Value::Object(merged)
 }
@@ -172,8 +179,10 @@ impl ConflictResolver {
         if fact_text(&closest.payload) == fact_text(new_payload)
             || distance <= self.assimilation_threshold
         {
-            // Same fact: reinforce, keep the existing text (so the stored
-            // embedding stays valid), and pick up any new tags.
+            // Same fact: reinforce, keep the existing text and embedding, and
+            // pick up any new tags and questions (the keyword index sees
+            // them at once; the vector, built from the first questions,
+            // catches up on `neurolithe reembed`).
             let tags = union_tags(&closest.payload, new_payload);
             let existing_tags = closest
                 .payload
@@ -181,10 +190,17 @@ impl ConflictResolver {
                 .and_then(|t| t.as_array())
                 .map(|a| a.len())
                 .unwrap_or(0);
-            if tags.len() > existing_tags
+            let old_questions = questions_of(&closest.payload);
+            let questions = union_questions(&old_questions, &questions_of(new_payload));
+            if (tags.len() > existing_tags || questions.len() > old_questions.len())
                 && let serde_json::Value::Object(mut map) = closest.payload.clone()
             {
-                map.insert("tags".into(), serde_json::Value::Array(tags));
+                if !tags.is_empty() {
+                    map.insert("tags".into(), serde_json::Value::Array(tags));
+                }
+                if !questions.is_empty() {
+                    map.insert(QUESTIONS_KEY.into(), serde_json::json!(questions));
+                }
                 memory_repo
                     .update_node_support(closest_id, Some(&serde_json::Value::Object(map)))?;
             } else {
@@ -436,6 +452,28 @@ mod tests {
 
     /// `assimilation_threshold` is live: within it, a differently-worded fact is
     /// the same fact — reinforced, text and vector kept.
+    #[test]
+    fn assimilation_picks_up_new_questions() {
+        let (repo, id) =
+            setup(json!({"fact": "Bob likes tea", "questions": ["What does Bob drink?"]}));
+        let r = ConflictResolver::new();
+        let out = r
+            .resolve(
+                &repo,
+                &[1.0, 0.0, 0.0, 0.0],
+                &tenant(),
+                &json!({"fact": "Bob likes tea", "questions": ["What does Bob like?", "what does bob drink?"]}),
+            )
+            .unwrap();
+        assert!(matches!(out, AdaptationResult::Assimilated(x) if x == id));
+        let node = nearest(&repo, &[1.0, 0.0, 0.0, 0.0]).unwrap().0;
+        assert_eq!(node.payload["fact"], "Bob likes tea");
+        assert_eq!(
+            node.payload["questions"],
+            json!(["What does Bob drink?", "What does Bob like?"])
+        );
+    }
+
     #[test]
     fn within_assimilation_threshold_keeps_existing_text() {
         let (repo, id) = setup(json!({ "fact": "Bob likes tea", "tags": ["pref"] }));

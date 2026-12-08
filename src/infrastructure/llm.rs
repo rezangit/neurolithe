@@ -466,18 +466,58 @@ numbers, colours, titles, items), as well as preferences, relationships and iden
 greetings, thanks and small talk that states nothing.
             Write each fact as one self-contained sentence that makes sense on its own: name the people \
 involved (never \"I\", \"he\", \"she\" or \"they\"; the speaker is named before the colon in a \
-message such as \"Ana: ...\"), keep the specific details, and write dates as absolute dates \
-resolved against the message date (\"last Saturday\" said on 2023-05-08 becomes \"on 2023-05-06\"; \
-\"last week\" becomes \"in the week before 2023-05-08\"). Do not invent anything the message does \
-not say.
+message such as \"Ana: ...\"), keep the specific details, and do not invent anything the message \
+does not say.
+            Do not record that someone asked, said or told something (\"Ana asked Ben about his trip\"): \
+a question states no fact. When the new message answers an earlier question, the answer is the fact, \
+and the question belongs in its \"questions\".
+            Time: keep a relative time expression in the fact as it was said (\"yesterday\", \"two \
+weekends ago\", \"last summer\") and copy it, word for word, into \"when\"; do not work out the \
+date yourself, it is added from the message date. Write a date the message gives in full as it is \
+given. \"when\" is null when the fact has no relative time expression.
+            For each fact, write 2 or 3 short questions it answers, as someone looking for it later \
+would ask them, in words other than the fact's own where you can: what it is about (\"What are \
+Ana's plans for the summer?\"), and why or how when the message says so. When the new message \
+replies to an earlier turn, include the question it replied to, rephrased to stand on its own.
             For each fact, also extract its relationships to other entities with temporal bounds.
             The available Cognitive Context Layers (CCL) are:
 {}
             You MUST assign a valid 'ccl' to each fact and relationship based on these definitions.
-            Return format: {{\"facts\": [{{\"fact\": \"...\", \"ccl\": \"reality\", \"tags\": [...], \"relationships\": [{{\"target_entity\": \"...\", \"relation\": \"WORKS_AT\", \"ccl\": \"reality\", \"valid_from\": \"YYYY-MM-DD or null\", \"valid_until\": \"YYYY-MM-DD or null\"}}]}}]}}
+            Return format: {{\"facts\": [{{\"fact\": \"...\", \"ccl\": \"reality\", \"tags\": [...], \"questions\": [\"...\"], \"when\": \"... or null\", \"relationships\": [{{\"target_entity\": \"...\", \"relation\": \"WORKS_AT\", \"ccl\": \"reality\", \"valid_from\": \"YYYY-MM-DD or null\", \"valid_until\": \"YYYY-MM-DD or null\"}}]}}]}}
             If no facts are present, return {{\"facts\": []}}.
             Output ONLY valid JSON.
         ", ccl_descriptions)
+}
+
+/// System prompt of `fact_questions` (the `neurolithe enrich` backfill).
+const QUESTIONS_SYSTEM: &str = "You make stored facts findable. The input may give the \
+conversation turn the facts were taken from (with its date and earlier turns, for context), then \
+numbered facts. For each fact, write 2 or 3 short questions it answers, as someone looking for it \
+later would ask them, in words other than the fact's own where you can: what it is about, and why \
+or how when that is known. When the turn replies to an earlier question, include that question, \
+rephrased to stand on its own. Return ONLY JSON: {\"questions\": [[\"...\", \"...\"], ...]}, one \
+list per fact, in the facts' order.";
+
+/// Parse `{"questions": [[...], ...]}` out of a model reply; a list that is
+/// not an array of strings reads as empty.
+fn parse_questions(json_text: &str) -> Result<Vec<Vec<String>>> {
+    let parsed: serde_json::Value = serde_json::from_str(json_text)
+        .map_err(|e| anyhow!("model returned invalid JSON for fact questions: {e}"))?;
+    let lists = parsed["questions"]
+        .as_array()
+        .ok_or_else(|| anyhow!("model reply has no \"questions\" array"))?;
+    Ok(lists
+        .iter()
+        .map(|l| {
+            l.as_array()
+                .map(|qs| {
+                    qs.iter()
+                        .filter_map(|q| q.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default()
+        })
+        .collect())
 }
 
 const CCL_DESCRIPTION_SYSTEM: &str = "You are a helpful assistant. Generate a generic one-line description for the conceptual memory layer requested.";
@@ -597,6 +637,20 @@ impl ChatModel for OpenAiClient {
         }))
         .await
     }
+
+    async fn fact_questions(&self, input: &str) -> Result<Vec<Vec<String>>> {
+        let content = self
+            .chat(json!({
+                "model": self.model,
+                "messages": [
+                    {"role": "system", "content": QUESTIONS_SYSTEM},
+                    {"role": "user", "content": input}
+                ],
+                "response_format": {"type": "json_object"}
+            }))
+            .await?;
+        parse_questions(&content)
+    }
 }
 
 #[async_trait::async_trait]
@@ -711,6 +765,23 @@ impl ChatModel for GeminiClient {
             }]
         }))
         .await
+    }
+
+    async fn fact_questions(&self, input: &str) -> Result<Vec<Vec<String>>> {
+        let content = self
+            .generate(json!({
+                "system_instruction": {
+                    "parts": [{"text": QUESTIONS_SYSTEM}]
+                },
+                "contents": [{
+                    "parts": [{"text": input}]
+                }],
+                "generationConfig": {
+                    "responseMimeType": "application/json"
+                }
+            }))
+            .await?;
+        parse_questions(&content)
     }
 }
 
@@ -855,6 +926,15 @@ impl ChatModel for AnthropicClient {
     async fn compress_context(&self, messages: &str) -> Result<String> {
         self.message(COMPRESS_SYSTEM, messages, COMPRESS_MAX_TOKENS)
             .await
+    }
+
+    async fn fact_questions(&self, input: &str) -> Result<Vec<Vec<String>>> {
+        let text = self
+            .message(QUESTIONS_SYSTEM, input, EXTRACT_MAX_TOKENS)
+            .await?;
+        let json_text = extract_json_object(&text)
+            .ok_or_else(|| anyhow!("Anthropic reply contained no JSON object"))?;
+        parse_questions(json_text)
     }
 }
 
@@ -1032,6 +1112,29 @@ mod tests {
 
     /// DEV-6: a reply where `}` precedes the first `{` used to panic on an
     /// out-of-order slice; now it's simply "no JSON object".
+    #[test]
+    fn parse_questions_is_lenient_per_list() {
+        let q = parse_questions(r#"{"questions": [["a?", "b?"], null, ["c?", 3]]}"#).unwrap();
+        assert_eq!(q, vec![vec!["a?", "b?"], vec![], vec!["c?"]]);
+        assert!(parse_questions(r#"{"facts": []}"#).is_err());
+    }
+
+    #[test]
+    fn extracted_facts_carry_questions_and_when() {
+        let facts = parse_facts(
+            r#"{"facts": [
+                {"fact": "A", "tags": [], "questions": ["Q?"], "when": "yesterday"},
+                {"fact": "B", "tags": [], "questions": null, "when": null},
+                {"fact": "C", "tags": []}
+            ]}"#,
+        )
+        .unwrap();
+        assert_eq!(facts[0].questions, ["Q?"]);
+        assert_eq!(facts[0].when.as_deref(), Some("yesterday"));
+        assert!(facts[1].questions.is_empty() && facts[1].when.is_none());
+        assert!(facts[2].questions.is_empty());
+    }
+
     #[test]
     fn test_extract_json_object_never_panics() {
         assert_eq!(extract_json_object("} sorry {"), None);
