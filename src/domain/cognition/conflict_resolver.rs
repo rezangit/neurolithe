@@ -1,5 +1,7 @@
-use crate::domain::models::TenantId;
+use crate::domain::models::{ENTITY_KIND, TenantId};
 use crate::domain::ports::MemoryRepository;
+use crate::domain::ranking::content_terms;
+use crate::domain::tuning::MergePolicy;
 use anyhow::{Result, anyhow};
 use std::sync::Arc;
 
@@ -25,6 +27,9 @@ pub struct ConflictResolver {
     /// neighbour: the neighbour takes the new text (and the new embedding).
     /// Beyond this, a new node is created.
     pub accommodation_threshold: f64,
+    /// Whether a refinement may replace a fact that says something the new
+    /// one doesn't (see [`MergePolicy`]).
+    pub merge_policy: MergePolicy,
 }
 
 /// How many neighbours are inspected when looking for a merge partner. More
@@ -51,6 +56,15 @@ fn identity(payload: &serde_json::Value) -> (Option<&str>, Option<&str>) {
 
 fn fact_text(payload: &serde_json::Value) -> &str {
     payload.get("fact").and_then(|f| f.as_str()).unwrap_or("")
+}
+
+/// Whether `new` says everything `old` said: every content word of `old`
+/// (stemmed, stop-words aside) appears in `new`. "Ana paints sunsets" →
+/// "Ana paints sunsets with her kids" is a refinement; "Ana lives in Paris"
+/// → "Ana lives in Lyon" is not (it would lose "Paris").
+pub fn says_everything(new: &str, old: &str) -> bool {
+    let new_terms: std::collections::HashSet<String> = content_terms(new).into_iter().collect();
+    content_terms(old).iter().all(|t| new_terms.contains(t))
 }
 
 /// Union of the `tags` arrays of `a` and `b` (order-preserving, `a` first).
@@ -105,7 +119,14 @@ impl ConflictResolver {
         Self {
             assimilation_threshold: thresholds.assimilation.value,
             accommodation_threshold: thresholds.accommodation.value,
+            merge_policy: MergePolicy::Refine,
         }
+    }
+
+    /// Use `policy` for facts between the two thresholds.
+    pub fn with_merge_policy(mut self, policy: MergePolicy) -> Self {
+        self.merge_policy = policy;
+        self
     }
 
     /// Determine how to adapt a new fact given existing knowledge, applying the
@@ -118,6 +139,11 @@ impl ConflictResolver {
     /// - **Accommodate-modify** (distance ≤ `accommodation_threshold`): the
     ///   neighbour takes the new text, the other payload keys are merged, and
     ///   its embedding is replaced by `embedding` in the same transaction.
+    ///   Under [`MergePolicy::Refine`] (the default) only when the new text
+    ///   says everything the old one did, or both belong to one document
+    ///   (`dataId`); otherwise the new fact becomes a node of its own, so the
+    ///   older detail is never lost. An entity is never renamed: a similar
+    ///   but different name is another entity.
     pub fn resolve(
         &self,
         memory_repo: &Arc<dyn MemoryRepository>,
@@ -165,6 +191,20 @@ impl ConflictResolver {
                 memory_repo.update_node_support(closest_id, None)?;
             }
             return Ok(AdaptationResult::Assimilated(closest_id));
+        }
+
+        // Between the thresholds: replace only what the new fact covers.
+        let is_entity = new_identity.1 == Some(ENTITY_KIND);
+        let same_document = new_identity.0.is_some();
+        let replaces = match self.merge_policy {
+            MergePolicy::Replace => true,
+            MergePolicy::Refine => {
+                same_document
+                    || says_everything(fact_text(new_payload), fact_text(&closest.payload))
+            }
+        };
+        if is_entity || !replaces {
+            return Ok(AdaptationResult::AccommodateCreate);
         }
 
         // Refinement: new text wins, other keys are preserved, and the vector is
@@ -238,17 +278,100 @@ mod tests {
                 &repo,
                 &E_NEAR,
                 &tenant(),
-                &json!({ "fact": "Alice lives in Lyon" }),
+                &json!({ "fact": "Alice lives in Paris with her sister" }),
             )
             .unwrap();
         assert!(matches!(result, AdaptationResult::AccommodatedModify(m) if m == id));
 
         let (node, _) = nearest(&repo, &E_NEAR).expect("found by its new embedding");
-        assert_eq!(node.payload["fact"], "Alice lives in Lyon");
+        assert_eq!(node.payload["fact"], "Alice lives in Paris with her sister");
         assert!(
             nearest(&repo, &E).is_none(),
             "old embedding must be replaced"
         );
+    }
+
+    /// Issue 4: under the default `refine` policy a similar fact that drops a
+    /// detail of the existing one does not overwrite it: both are kept.
+    #[test]
+    fn refine_policy_keeps_a_fact_the_new_one_does_not_cover() {
+        let (repo, id) = setup(json!({ "fact": "Alice lives in Paris" }));
+        let result = ConflictResolver::new()
+            .resolve(
+                &repo,
+                &E_NEAR,
+                &tenant(),
+                &json!({ "fact": "Alice lives in Lyon" }),
+            )
+            .unwrap();
+        assert!(matches!(result, AdaptationResult::AccommodateCreate));
+        let (node, _) = nearest(&repo, &E).expect("old node untouched");
+        assert_eq!(node.id, Some(id));
+        assert_eq!(node.payload["fact"], "Alice lives in Paris");
+    }
+
+    /// The `replace` policy restores the old rule: the new text always wins.
+    #[test]
+    fn replace_policy_overwrites() {
+        let (repo, id) = setup(json!({ "fact": "Alice lives in Paris" }));
+        let result = ConflictResolver::new()
+            .with_merge_policy(MergePolicy::Replace)
+            .resolve(
+                &repo,
+                &E_NEAR,
+                &tenant(),
+                &json!({ "fact": "Alice lives in Lyon" }),
+            )
+            .unwrap();
+        assert!(matches!(result, AdaptationResult::AccommodatedModify(m) if m == id));
+    }
+
+    /// An entity is never renamed into a similar name: it's another entity.
+    #[test]
+    fn entities_are_never_renamed() {
+        let (repo, id) = setup(json!({ "fact": "Ana", "tags": ["entity"], "kind": "entity" }));
+        let result = ConflictResolver::new()
+            .with_merge_policy(MergePolicy::Replace)
+            .resolve(
+                &repo,
+                &E_NEAR,
+                &tenant(),
+                &json!({ "fact": "Ana's family", "tags": ["entity"], "kind": "entity" }),
+            )
+            .unwrap();
+        assert!(matches!(result, AdaptationResult::AccommodateCreate));
+        let (node, _) = nearest(&repo, &E).unwrap();
+        assert_eq!(
+            (node.id, node.payload["fact"].clone()),
+            (Some(id), json!("Ana"))
+        );
+    }
+
+    /// An entity and a fact never merge, however close.
+    #[test]
+    fn entity_and_fact_never_merge() {
+        let (repo, _) = setup(json!({ "fact": "Ana", "tags": ["entity"], "kind": "entity" }));
+        let result = ConflictResolver::new()
+            .resolve(&repo, &E, &tenant(), &json!({ "fact": "Ana" }))
+            .unwrap();
+        assert!(matches!(result, AdaptationResult::AccommodateCreate));
+    }
+
+    #[test]
+    fn says_everything_compares_content_words() {
+        assert!(says_everything(
+            "Ana paints sunsets with her kids",
+            "Ana paints sunsets"
+        ));
+        assert!(says_everything(
+            "Ana painted a sunset",
+            "Ana paints sunsets"
+        ));
+        assert!(!says_everything("Ana lives in Lyon", "Ana lives in Paris"));
+        assert!(!says_everything(
+            "Ana thanked her mentors",
+            "Ana thanked her friends and mentors"
+        ));
     }
 
     /// ARC-2: a merge keeps keys only the existing node carries and unions tags.
@@ -371,7 +494,7 @@ mod tests {
                 &repo,
                 &E_SAME,
                 &tenant(),
-                &json!({ "fact": "Bob enjoys tea" }),
+                &json!({ "fact": "Bob likes tea a lot" }),
             )
             .unwrap();
         assert!(

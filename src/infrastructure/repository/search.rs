@@ -4,7 +4,10 @@
 
 use super::graph::boost_relevance;
 use super::vector_index::knn_k;
-use crate::domain::models::{MemoryConnection, MemoryNode, MemoryResult, TenantId, TimeFilter};
+use crate::domain::models::{
+    ENTITY_KIND, MemoryConnection, MemoryNode, MemoryResult, RecallOptions, SOURCE_DIALOGUE,
+    TenantId, TimeFilter,
+};
 use crate::domain::ranking::{fts_match_query, leg_depth};
 use crate::domain::tuning::Ranking;
 use crate::infrastructure::embedding_codec::as_blob;
@@ -53,57 +56,150 @@ fn payload_str(payload: &serde_json::Value, key: &str) -> Option<String> {
         .map(|s| s.to_string())
 }
 
-/// Visibility of a candidate node `rn`: this tenant, active, in the CCL
-/// layers `:ccl` (a JSON array; NULL = any layer) and inside the time window
-/// `:after`/`:before` (NULL = open). Applied inside each leg, before its
-/// ranks are assigned, so rows the caller can't see never take a rank.
-const VISIBLE: &str = "rn.tenant_id = :tenant AND rn.status = 'active'
+/// SQL condition (on alias `a`) that a node is not an entity (see
+/// [`ENTITY_KIND`]). Guarded by `json_valid`, so a malformed legacy payload
+/// can't fail a search.
+fn not_entity(a: &str) -> String {
+    format!(
+        "(CASE WHEN json_valid({a}.payload) THEN json_extract({a}.payload, '$.kind') END) \
+         IS NOT '{ENTITY_KIND}'"
+    )
+}
+
+/// Visibility of a candidate node `rn`: this tenant, active, not an entity
+/// (entities are graph anchors, not facts: they appear in `connections`), in
+/// the CCL layers `:ccl` (a JSON array; NULL = any layer) and inside the time
+/// window `:after`/`:before` (NULL = open). Applied inside each leg, before
+/// its ranks are assigned, so rows the caller can't see never take a rank.
+fn node_visible() -> String {
+    format!(
+        "rn.tenant_id = :tenant AND rn.status = 'active' AND {}
       AND (:ccl IS NULL OR rn.ccl IN (SELECT value FROM json_each(:ccl)))
       AND (rn.created_at >= :after OR :after IS NULL)
-      AND (rn.created_at <= :before OR :before IS NULL)";
+      AND (rn.created_at <= :before OR :before IS NULL)",
+        not_entity("rn")
+    )
+}
 
-/// The fused direct hits as CTEs ending in `fused(node_id, fused_score)`,
-/// best first, at most `:limit` rows. Reciprocal rank fusion: the vector leg
-/// (the `:knn_k` nearest by sqlite-vec distance) and the keyword leg (FTS5
-/// BM25 over `:fts`) each rank their visible candidates, cut at `:leg_k`;
-/// a node scores `Σ weight / (:rrf_k + rank)` over the legs it is in
-/// (`:w_vec`, `:w_kw`): the same fusion as [`crate::domain::ranking::rrf_fuse`],
-/// ties included (better vector rank, then better keyword rank; node id
-/// last, so results are deterministic). A leg left out of `legs` is not run
-/// and takes no parameters: no `:embedding`/`:knn_k` without the vector leg,
-/// no `:fts` without the keyword leg (see [`Legs`]).
+/// Visibility of a candidate episode `rn` (a dialogue turn): this tenant, in
+/// the layers `:ccl`, and said inside the time window (when it was said if
+/// the caller reported it, else when it was stored).
+const EPISODE_VISIBLE: &str = "rn.tenant_id = :tenant
+      AND (:ccl IS NULL OR rn.ccl IN (SELECT value FROM json_each(:ccl)))
+      AND (COALESCE(rn.occurred_at, rn.created_at) >= :after OR :after IS NULL)
+      AND (COALESCE(rn.occurred_at, rn.created_at) <= :before OR :before IS NULL)";
+
+/// What a fused search runs over: facts (`nodes`) or dialogue turns
+/// (`episodes`), each with its vector and keyword index.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Target {
+    Nodes,
+    Episodes,
+}
+
+impl Target {
+    fn rows(self) -> &'static str {
+        match self {
+            Target::Nodes => "nodes",
+            Target::Episodes => "episodes",
+        }
+    }
+    fn vec_table(self) -> &'static str {
+        match self {
+            Target::Nodes => "vec_nodes",
+            Target::Episodes => "vec_episodes",
+        }
+    }
+    fn fts_table(self) -> &'static str {
+        match self {
+            Target::Nodes => "fts_nodes",
+            Target::Episodes => "fts_episodes",
+        }
+    }
+    fn visible(self) -> String {
+        match self {
+            Target::Nodes => node_visible(),
+            Target::Episodes => EPISODE_VISIBLE.to_string(),
+        }
+    }
+}
+
+/// SQL for the vector distance from `:embedding` to the row `id` of
+/// `target` (NULL when it has no vector).
+fn distance_sql(target: Target, id: &str) -> String {
+    format!(
+        "(SELECT vec_distance_l2(v.embedding, :embedding) FROM {} v WHERE v.node_id = {id})",
+        target.vec_table()
+    )
+}
+
+/// The fused direct hits as CTEs ending in
+/// `fused(node_id, fused_score, vector_rank, keyword_rank, distance)`, best
+/// first, at most `:limit` rows. Reciprocal rank fusion: the vector leg (the
+/// `:knn_k` nearest by sqlite-vec distance) and the keyword leg (FTS5 BM25
+/// over `:fts`) each rank their visible candidates, cut at `:leg_k`; a row
+/// scores `Σ weight / (:rrf_k + rank)` over the legs it is in (`:w_vec`,
+/// `:w_kw`): the same fusion as [`crate::domain::ranking::rrf_fuse`], ties
+/// included (better vector rank, then better keyword rank; id last, so
+/// results are deterministic). A leg left out of `legs` is not run and takes
+/// no parameters: no `:knn_k` without the vector leg, no `:fts` without the
+/// keyword leg (see [`Legs`]). With `legs.cutoff`, a candidate farther than
+/// `:max_d` from `:embedding` is not visible to either leg. `distance` is
+/// the vector leg's distance (NULL for a keyword-only hit).
 ///
 /// Both raw legs are MATERIALIZED: a lone vec0 KNN select would otherwise be
 /// flattened into the outer query, handing it an ORDER BY that vec0 rejects
-/// (P3-2). Each leg then reads its hits' nodes with a CROSS JOIN, which in
-/// SQLite fixes the hits as the outer loop: the nodes are fetched by primary
-/// key, rather than the planner walking every node of the tenant by index
+/// (P3-2). Each leg then reads its hits' rows with a CROSS JOIN, which in
+/// SQLite fixes the hits as the outer loop: the rows are fetched by primary
+/// key, rather than the planner walking every row of the tenant by index
 /// and probing the hits.
 pub(super) fn fused_hits_sql(legs: Legs) -> String {
+    fused_hits_sql_for(Target::Nodes, legs)
+}
+
+pub(super) fn fused_hits_sql_for(target: Target, legs: Legs) -> String {
+    let (rows, vec_table, fts_table, visible) = (
+        target.rows(),
+        target.vec_table(),
+        target.fts_table(),
+        target.visible(),
+    );
     let vector_leg = if legs.vector {
+        let cut = if legs.cutoff {
+            " AND knn.distance <= :max_d"
+        } else {
+            ""
+        };
         format!(
             "knn AS MATERIALIZED (
-                SELECT node_id, distance FROM vec_nodes WHERE embedding MATCH :embedding AND k = :knn_k
+                SELECT node_id, distance FROM {vec_table} WHERE embedding MATCH :embedding AND k = :knn_k
             ),
             vector_leg AS (
-                SELECT knn.node_id, ROW_NUMBER() OVER (ORDER BY knn.distance, knn.node_id) AS leg_rank
-                FROM knn CROSS JOIN nodes rn ON rn.id = knn.node_id
-                WHERE {VISIBLE}
+                SELECT knn.node_id, knn.distance,
+                       ROW_NUMBER() OVER (ORDER BY knn.distance, knn.node_id) AS leg_rank
+                FROM knn CROSS JOIN {rows} rn ON rn.id = knn.node_id
+                WHERE {visible}{cut}
                 ORDER BY leg_rank LIMIT :leg_k
             )"
         )
     } else {
-        "vector_leg AS (SELECT NULL AS node_id, NULL AS leg_rank WHERE 0)".to_string()
+        "vector_leg AS (SELECT NULL AS node_id, NULL AS distance, NULL AS leg_rank WHERE 0)"
+            .to_string()
     };
     let keyword_leg = if legs.keyword {
+        let cut = if legs.cutoff {
+            format!(" AND {} <= :max_d", distance_sql(target, "h.node_id"))
+        } else {
+            String::new()
+        };
         format!(
             "keyword_hits AS MATERIALIZED (
-                SELECT rowid AS node_id, rank AS bm25 FROM fts_nodes WHERE fts_nodes MATCH :fts
+                SELECT rowid AS node_id, rank AS bm25 FROM {fts_table} WHERE {fts_table} MATCH :fts
             ),
             keyword_leg AS (
                 SELECT h.node_id, ROW_NUMBER() OVER (ORDER BY h.bm25, h.node_id) AS leg_rank
-                FROM keyword_hits h CROSS JOIN nodes rn ON rn.id = h.node_id
-                WHERE {VISIBLE}
+                FROM keyword_hits h CROSS JOIN {rows} rn ON rn.id = h.node_id
+                WHERE {visible}{cut}
                 ORDER BY leg_rank LIMIT :leg_k
             )"
         )
@@ -116,14 +212,15 @@ pub(super) fn fused_hits_sql(legs: Legs) -> String {
             {keyword_leg},
             fused AS (
                 SELECT node_id, SUM(score) AS fused_score,
-                       MIN(vector_rank) AS vector_rank, MIN(keyword_rank) AS keyword_rank
+                       MIN(vector_rank) AS vector_rank, MIN(keyword_rank) AS keyword_rank,
+                       MIN(distance) AS distance
                 FROM (
                     SELECT node_id, :w_vec / (:rrf_k + leg_rank) AS score,
-                           leg_rank AS vector_rank, NULL AS keyword_rank
+                           leg_rank AS vector_rank, NULL AS keyword_rank, distance
                     FROM vector_leg
                     UNION ALL
                     SELECT node_id, :w_kw / (:rrf_k + leg_rank) AS score,
-                           NULL AS vector_rank, leg_rank AS keyword_rank
+                           NULL AS vector_rank, leg_rank AS keyword_rank, NULL AS distance
                     FROM keyword_leg
                 )
                 GROUP BY node_id
@@ -133,14 +230,26 @@ pub(super) fn fused_hits_sql(legs: Legs) -> String {
     )
 }
 
-/// Which legs a search runs. A leg with weight 0 is not run at all, so its
-/// candidates can't take result slots with a zero score (W3R-4; LTM recall
-/// does the same); nor is the keyword leg when the query has no searchable
-/// terms. Validation keeps at least one weight above 0.
+/// Which legs a search runs, and what it does with vector distances. A leg
+/// with weight 0 is not run at all, so its candidates can't take result
+/// slots with a zero score (W3R-4; LTM recall does the same); nor is the
+/// keyword leg when the query has no searchable terms. Validation keeps at
+/// least one weight above 0.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Legs {
     pub(super) vector: bool,
     pub(super) keyword: bool,
+    /// Drop candidates farther than `:max_d` from the query.
+    pub(super) cutoff: bool,
+    /// Report each hit's vector distance (keyword-only hits included).
+    pub(super) distance: bool,
+}
+
+impl Legs {
+    /// Whether the SQL reads `:embedding`.
+    fn needs_embedding(&self) -> bool {
+        self.vector || self.cutoff || self.distance
+    }
 }
 
 /// The parameters of [`fused_hits_sql`] for one search, owned so a caller
@@ -159,6 +268,7 @@ struct FusedParams {
     rrf_k: f64,
     w_vec: f64,
     w_kw: f64,
+    max_d: Option<f64>,
 }
 
 impl FusedParams {
@@ -171,6 +281,7 @@ impl FusedParams {
         ccl: Option<String>,
         time_filter: &TimeFilter,
         limit: usize,
+        opts: &RecallOptions,
     ) -> Self {
         let leg_k = leg_depth(limit, ranking);
         let fts = fts_match_query(query_text, ranking.fts_stopwords)
@@ -179,6 +290,8 @@ impl FusedParams {
             legs: Legs {
                 vector: ranking.vector_weight > 0.0,
                 keyword: fts.is_some(),
+                cutoff: opts.max_distance.is_some(),
+                distance: opts.reports_distance(ranking),
             },
             embedding: as_blob(query_embedding).to_vec(),
             fts,
@@ -192,6 +305,7 @@ impl FusedParams {
             rrf_k: ranking.rrf_k,
             w_vec: ranking.vector_weight,
             w_kw: ranking.keyword_weight,
+            max_d: opts.max_distance,
         }
     }
 
@@ -214,14 +328,41 @@ impl FusedParams {
             (":w_vec", &self.w_vec),
             (":w_kw", &self.w_kw),
         ];
-        if self.legs.vector {
+        if self.legs.needs_embedding() {
             out.push((":embedding", &self.embedding));
+        }
+        if self.legs.vector {
             out.push((":knn_k", &self.knn_k));
         }
         if let Some(fts) = &self.fts {
             out.push((":fts", fts));
         }
+        if self.legs.cutoff {
+            out.push((":max_d", &self.max_d));
+        }
         out
+    }
+}
+
+impl RecallOptions {
+    /// Whether hits carry their vector distance: asked for, implied by a
+    /// cutoff, or on for every search with `include_scores`.
+    fn reports_distance(&self, ranking: &Ranking) -> bool {
+        self.with_distance || self.max_distance.is_some() || ranking.include_scores
+    }
+}
+
+/// The distance column of an outer query over `fused rm` for `target`: the
+/// vector leg's distance, else (keyword-only hit) computed from the row's
+/// stored vector. NULL when distances aren't reported.
+fn reported_distance(target: Target, legs: Legs) -> String {
+    if legs.distance {
+        format!(
+            "COALESCE(rm.distance, {})",
+            distance_sql(target, "rm.node_id")
+        )
+    } else {
+        "NULL".to_string()
     }
 }
 
@@ -241,6 +382,7 @@ pub(super) fn hybrid_search(
         None,
         &TimeFilter::default(),
         limit,
+        &RecallOptions::default(),
     );
     if !p.any_leg() {
         return Ok(Vec::new());
@@ -263,8 +405,15 @@ pub(super) fn hybrid_search(
 /// fused direct hits of [`fused_hits_sql`] plus their 1-hop graph neighbours
 /// (edges valid in the time window, in the requested layers). Direct hits
 /// come first by fused score, then the neighbours by relevance. Columns: id,
-/// payload, ccl, updated_at, fused score (NULL for a neighbour). The 1-hop
+/// payload, ccl, updated_at, fused score (NULL for a neighbour), distance.
+/// Entities are never rows (they are each hit's `connections`). The 1-hop
 /// expansion is served by `idx_edges_source` / `idx_edges_target`.
+///
+/// A neighbour only fills slots the direct hits leave free (both lists are
+/// capped at `:limit`, direct hits first). Since extracted facts link to
+/// entities, not to each other, a fact's neighbours are mostly entities, and
+/// those are excluded; the expansion matters for the working-memory graph
+/// (turns and their subjects).
 pub(super) fn graph_query_sql(legs: Legs) -> String {
     format!(
         "{},
@@ -283,11 +432,12 @@ pub(super) fn graph_query_sql(legs: Legs) -> String {
                   AND (valid_from IS NULL OR :before IS NULL OR valid_from <= :before)
                   AND ccl IN (SELECT value FROM json_each(:ccl))
             )
-            SELECT n.id, n.payload, n.ccl, n.updated_at, rm.fused_score
+            SELECT n.id, n.payload, n.ccl, n.updated_at, rm.fused_score,
+                   CASE WHEN rm.node_id IS NULL THEN NULL ELSE {distance} END
             FROM nodes n
             JOIN graph_context gc ON n.id = gc.node_id
             LEFT JOIN fused rm ON rm.node_id = n.id
-            WHERE n.tenant_id = :tenant AND n.status = 'active'
+            WHERE n.tenant_id = :tenant AND n.status = 'active' AND {not_entity}
               AND (n.created_at >= :after OR :after IS NULL)
               AND (n.created_at <= :before OR :before IS NULL)
               AND n.ccl IN (SELECT value FROM json_each(:ccl))
@@ -298,7 +448,9 @@ pub(super) fn graph_query_sql(legs: Legs) -> String {
                      rm.vector_rank NULLS LAST, rm.keyword_rank NULLS LAST,
                      n.relevance_score DESC, n.id
             LIMIT :limit",
-        fused_hits_sql(legs)
+        fused_hits_sql(legs),
+        distance = reported_distance(Target::Nodes, legs),
+        not_entity = not_entity("n"),
     )
 }
 
@@ -312,6 +464,7 @@ pub(super) fn query_with_graph(
     time_filter: &TimeFilter,
     ccl_filter: &[String],
     limit: usize,
+    opts: &RecallOptions,
 ) -> Result<Vec<MemoryResult>> {
     let ccl_json = serde_json::to_string(ccl_filter)?;
     // The keyword leg runs only when the query yields safe FTS terms (see
@@ -324,13 +477,15 @@ pub(super) fn query_with_graph(
         Some(ccl_json.clone()),
         time_filter,
         limit,
+        opts,
     );
     if !p.any_leg() {
         return Ok(Vec::new());
     }
     let mut stmt = conn.prepare(&graph_query_sql(p.legs))?;
 
-    let rows: Vec<(i64, String, String, String, Option<f64>)> = stmt
+    type Row = (i64, String, String, String, Option<f64>, Option<f64>);
+    let rows: Vec<Row> = stmt
         .query_map(p.bindings().as_slice(), |row| {
             Ok((
                 row.get::<_, i64>(0)?,
@@ -338,6 +493,7 @@ pub(super) fn query_with_graph(
                 row.get::<_, String>(2)?,
                 row.get::<_, String>(3)?,
                 row.get::<_, Option<f64>>(4)?,
+                row.get::<_, Option<f64>>(5)?,
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -350,22 +506,80 @@ pub(super) fn query_with_graph(
 
     // Build token-optimized output with 1-hop connections
     let mut results = Vec::new();
-    for (node_id, payload_json, ccl, updated_at, score) in rows {
+    for (node_id, payload_json, ccl, updated_at, score, distance) in rows {
         let payload: serde_json::Value =
             serde_json::from_str(&payload_json).unwrap_or(serde_json::Value::Null);
-        results.push(MemoryResult {
-            fact: payload_str(&payload, "fact").unwrap_or_default(),
+        let mut result = MemoryResult::bare(
+            payload_str(&payload, "fact").unwrap_or_default(),
             ccl,
-            last_updated: updated_at,
-            connections: connections(conn, node_id, &ccl_json)?,
-            // Surface the archive reference so a hit can be traced/fetched.
-            data_id: payload_str(&payload, "dataId"),
-            context_key: None,
-            score: score.filter(|_| ranking.include_scores),
-        });
+            updated_at,
+        );
+        result.connections = connections(conn, node_id, &ccl_json)?;
+        // Surface the archive reference so a hit can be traced/fetched.
+        result.data_id = payload_str(&payload, "dataId");
+        result.score = score.filter(|_| ranking.include_scores);
+        result.distance = distance;
+        results.push(result);
     }
 
     Ok(results)
+}
+
+/// Dialogue turns (episodes) matching a query: the same fused vector +
+/// keyword search as facts, over `fts_episodes` / `vec_episodes`, best
+/// first, at most `limit`. Each hit is the turn's original text with
+/// `source = "dialogue"` and the time it was said. Reading a turn changes
+/// nothing (episodes don't decay).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn search_episodes(
+    conn: &Connection,
+    ranking: &Ranking,
+    query_text: &str,
+    query_embedding: &[f32],
+    tenant_id: &TenantId,
+    time_filter: &TimeFilter,
+    ccl_filter: &[String],
+    limit: usize,
+    opts: &RecallOptions,
+) -> Result<Vec<MemoryResult>> {
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
+    let p = FusedParams::new(
+        ranking,
+        query_text,
+        query_embedding,
+        tenant_id,
+        Some(serde_json::to_string(ccl_filter)?),
+        time_filter,
+        limit,
+        opts,
+    );
+    if !p.any_leg() {
+        return Ok(Vec::new());
+    }
+    let sql = format!(
+        "{}
+            SELECT e.raw_dialogue, e.ccl, e.created_at, e.occurred_at, rm.fused_score, {distance}
+            FROM fused rm JOIN episodes e ON e.id = rm.node_id
+            ORDER BY rm.fused_score DESC, rm.vector_rank NULLS LAST, rm.keyword_rank NULLS LAST, e.id",
+        fused_hits_sql_for(Target::Episodes, p.legs),
+        distance = reported_distance(Target::Episodes, p.legs),
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let hits = stmt
+        .query_map(p.bindings().as_slice(), |row| {
+            let mut hit = MemoryResult::bare(row.get(0)?, row.get(1)?, row.get(2)?);
+            hit.source = Some(SOURCE_DIALOGUE.to_string());
+            hit.occurred_at = row.get(3)?;
+            hit.score = row
+                .get::<_, Option<f64>>(4)?
+                .filter(|_| ranking.include_scores);
+            hit.distance = row.get(5)?;
+            Ok(hit)
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(hits)
 }
 
 /// A node's 1-hop edges in both directions (`?1` node id, `?2` CCL layers as a
@@ -516,6 +730,7 @@ mod tests {
                 None,
                 &TimeFilter::default(),
                 4,
+                &RecallOptions::default(),
             );
             let ctes = fused_hits_sql(p.legs);
             let vector = ids(

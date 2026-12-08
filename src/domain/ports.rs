@@ -1,4 +1,6 @@
-use crate::domain::models::{Edge, Episode, MemoryNode, MemoryResult, TenantId, TimeFilter};
+use crate::domain::models::{
+    Edge, Episode, MemoryNode, MemoryResult, RecallOptions, TenantId, TimeFilter,
+};
 use anyhow::Result;
 use std::sync::Arc;
 
@@ -15,6 +17,35 @@ pub trait MemoryRepository {
 
     /// Store raw episodic dialogue
     fn store_episode(&self, episode: &Episode) -> Result<i64>;
+
+    /// Index a stored episode's vector so dialogue recall can find it by
+    /// meaning. An empty or all-zero vector is not indexed.
+    fn index_episode(&self, episode_id: i64, embedding: &[f32]) -> Result<()>;
+
+    /// The `limit` episodes of a session stored just before `before_id`,
+    /// oldest first: the context the fact extractor reads a new turn in.
+    fn recent_episodes(
+        &self,
+        tenant_id: &TenantId,
+        session_id: &crate::domain::models::SessionId,
+        before_id: i64,
+        limit: usize,
+    ) -> Result<Vec<Episode>>;
+
+    /// Dialogue turns matching a query (fused vector + keyword search over
+    /// the episodes), best first, at most `limit`; each a [`MemoryResult`]
+    /// with `source = "dialogue"`.
+    #[allow(clippy::too_many_arguments)]
+    fn search_episodes(
+        &self,
+        query_text: &str,
+        query_embedding: &[f32],
+        tenant_id: &TenantId,
+        time_filter: &TimeFilter,
+        ccl_filter: &[String],
+        limit: usize,
+        opts: &RecallOptions,
+    ) -> Result<Vec<MemoryResult>>;
 
     /// Store a structured fact (Node) along with its embedding
     fn store_node(&self, node: &MemoryNode, embedding: &[f32]) -> Result<i64>;
@@ -40,6 +71,30 @@ pub trait MemoryRepository {
         time_filter: &TimeFilter,
         ccl_filter: &[String],
         limit: usize,
+    ) -> Result<Vec<MemoryResult>> {
+        self.query_facts(
+            query_text,
+            query_embedding,
+            tenant_id,
+            time_filter,
+            ccl_filter,
+            limit,
+            &RecallOptions::default(),
+        )
+    }
+
+    /// [`Self::query_with_graph`] with per-call options: a relevance cutoff
+    /// and per-hit vector distances.
+    #[allow(clippy::too_many_arguments)]
+    fn query_facts(
+        &self,
+        query_text: &str,
+        query_embedding: &[f32],
+        tenant_id: &TenantId,
+        time_filter: &TimeFilter,
+        ccl_filter: &[String],
+        limit: usize,
+        opts: &RecallOptions,
     ) -> Result<Vec<MemoryResult>>;
 
     /// Recency-ordered working-memory read (STM-WORKING-MEMORY slice 3): the

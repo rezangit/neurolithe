@@ -129,6 +129,7 @@ fn test_store_episode_and_node() {
         raw_dialogue: "I live in Berlin".into(),
         ccl: "reality".into(),
         created_at: None,
+        occurred_at: None,
     };
 
     let episode_id = repo.store_episode(&episode).unwrap();
@@ -222,6 +223,7 @@ fn test_hybrid_search() {
         raw_dialogue: "I have a dog named Rust.".into(),
         ccl: "reality".into(),
         created_at: None,
+        occurred_at: None,
     };
     let ep_id = repo.store_episode(&episode).unwrap();
 
@@ -290,6 +292,7 @@ fn test_tenant_isolation_delete_and_export() {
             raw_dialogue: "secret A".into(),
             ccl: "reality".into(),
             created_at: None,
+            occurred_at: None,
         })
         .unwrap();
 
@@ -319,6 +322,7 @@ fn test_tenant_isolation_delete_and_export() {
             raw_dialogue: "secret B".into(),
             ccl: "reality".into(),
             created_at: None,
+            occurred_at: None,
         })
         .unwrap();
 
@@ -700,6 +704,7 @@ fn test_reset_store_empties_stm_only() {
             raw_dialogue: "hello".into(),
             ccl: "reality".into(),
             created_at: None,
+            occurred_at: None,
         })
         .unwrap();
     let mut node = active_node(&t, "stm fact", 1.0);

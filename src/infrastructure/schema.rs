@@ -23,8 +23,8 @@ fn add_column_if_missing(
     Ok(())
 }
 
-/// The STM sqlite-vec index table.
-pub const STM_VEC_TABLES: &[&str] = &["vec_nodes"];
+/// The STM sqlite-vec index tables (facts, dialogue episodes).
+pub const STM_VEC_TABLES: &[&str] = &["vec_nodes", "vec_episodes"];
 /// The LTM sqlite-vec index tables (concepts, document leaves).
 pub const LTM_VEC_TABLES: &[&str] = &["vec_ltm", "vec_leaves"];
 
@@ -42,9 +42,13 @@ fn create_vec_table(conn: &Connection, table: &str, dim: usize) -> rusqlite::Res
     Ok(())
 }
 
-/// Create the STM vector index (`vec_nodes`) at `dim`, if absent.
+/// Create the STM vector indexes (`vec_nodes`, `vec_episodes`) at `dim`, if
+/// absent.
 pub fn create_stm_vec_table(conn: &Connection, dim: usize) -> rusqlite::Result<()> {
-    create_vec_table(conn, "vec_nodes", dim)
+    for table in STM_VEC_TABLES {
+        create_vec_table(conn, table, dim)?;
+    }
+    Ok(())
 }
 
 /// Create the LTM vector indexes (`vec_ltm`, `vec_leaves`) at `dim`, if absent.
@@ -108,6 +112,9 @@ pub fn init_schema(conn: &Connection, vector_dimension: usize) -> rusqlite::Resu
         )",
         [],
     )?;
+    // When the turn was said, as the caller reported it (`push_dialogue`'s
+    // `timestamp`); NULL when unknown. Added in STM schema v4.
+    add_column_if_missing(conn, "episodes", "occurred_at", "TEXT")?;
 
     // 2. The Graph Nodes (The Facts)
     conn.execute(
@@ -178,31 +185,9 @@ pub fn init_schema(conn: &Connection, vector_dimension: usize) -> rusqlite::Resu
         [],
     )?;
 
-    // 5. The FTS5 Index (Full-Text Keyword Search)
-    conn.execute(
-        "CREATE VIRTUAL TABLE IF NOT EXISTS fts_nodes USING fts5(
-            payload,
-            content='nodes',
-            content_rowid='id'
-        )",
-        [],
-    )?;
-
-    // FTS sync triggers
-    conn.execute_batch(
-        "
-        CREATE TRIGGER IF NOT EXISTS nodes_ai AFTER INSERT ON nodes BEGIN
-            INSERT INTO fts_nodes(rowid, payload) VALUES (new.id, new.payload);
-        END;
-        CREATE TRIGGER IF NOT EXISTS nodes_ad AFTER DELETE ON nodes BEGIN
-            INSERT INTO fts_nodes(fts_nodes, rowid, payload) VALUES ('delete', old.id, old.payload);
-        END;
-        CREATE TRIGGER IF NOT EXISTS nodes_au AFTER UPDATE ON nodes BEGIN
-            INSERT INTO fts_nodes(fts_nodes, rowid, payload) VALUES ('delete', old.id, old.payload);
-            INSERT INTO fts_nodes(rowid, payload) VALUES (new.id, new.payload);
-        END;
-        ",
-    )?;
+    // 5. The keyword indexes (FTS5) over node facts and dialogue episodes,
+    // plus the episode vector index. See [`create_stm_search_indexes`].
+    create_stm_search_indexes(conn, vector_dimension)?;
 
     // 6. Idempotency ledger for `memory.command` writes. A `commandId` is
     // recorded after a remember/forget succeeds; a duplicate delivery is
@@ -216,6 +201,125 @@ pub fn init_schema(conn: &Connection, vector_dimension: usize) -> rusqlite::Resu
         [],
     )?;
 
+    Ok(())
+}
+
+/// The text of a node payload the keyword index sees: its `fact`, and its
+/// `tags` as space-separated words (Aristotle's document tags — merchant,
+/// product, topic — are exactly what a keyword search looks for). Never the
+/// JSON keys, the `dataId` or the content hash. A payload that is not valid
+/// JSON is indexed as it is, so a malformed legacy row can't fail a write.
+fn fts_fact_sql(payload: &str) -> String {
+    format!(
+        "CASE WHEN json_valid({payload}) THEN COALESCE(json_extract({payload}, '$.fact'), '') \
+         ELSE {payload} END"
+    )
+}
+
+fn fts_tags_sql(payload: &str) -> String {
+    format!(
+        "CASE WHEN json_valid({payload}) AND json_type({payload}, '$.tags') = 'array' \
+         THEN COALESCE((SELECT group_concat(value, ' ') FROM json_each({payload}, '$.tags')), '') \
+         ELSE '' END"
+    )
+}
+
+/// The keyword tokenizer of every STM index: Porter stemming over unicode
+/// words, so "painting" matches "paint" and "photos" matches "photo".
+const STM_TOKENIZE: &str = "tokenize = 'porter unicode61 remove_diacritics 2'";
+
+/// The STM search indexes (STM schema v4), idempotent:
+///
+/// - `fts_nodes(fact, tags)`: the keyword index over node facts. Earlier
+///   stores indexed the whole JSON payload (keys, `dataId`, content hash)
+///   with the literal tokenizer; such an index is dropped and rebuilt from
+///   `nodes`.
+/// - `fts_episodes(raw_dialogue)` (external content on `episodes`) and
+///   `vec_episodes`: dialogue turns become searchable by keyword and meaning
+///   (an episode's vector is written when it is pushed; turns stored before
+///   v4 are keyword-searchable only until `neurolithe reembed`).
+pub fn create_stm_search_indexes(conn: &Connection, dim: usize) -> rusqlite::Result<()> {
+    let fts_sql: Option<String> = {
+        use rusqlite::OptionalExtension;
+        conn.query_row(
+            "SELECT sql FROM sqlite_master WHERE name = 'fts_nodes'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?
+    };
+    let legacy = fts_sql
+        .as_deref()
+        .is_some_and(|sql| !sql.contains("porter"));
+    conn.execute_batch(
+        "DROP TRIGGER IF EXISTS nodes_ai;
+         DROP TRIGGER IF EXISTS nodes_ad;
+         DROP TRIGGER IF EXISTS nodes_au;",
+    )?;
+    if legacy {
+        conn.execute("DROP TABLE fts_nodes", [])?;
+    }
+    let rebuild = legacy || fts_sql.is_none();
+    conn.execute_batch(&format!(
+        "CREATE VIRTUAL TABLE IF NOT EXISTS fts_nodes USING fts5(fact, tags, {STM_TOKENIZE});
+         CREATE TRIGGER IF NOT EXISTS nodes_fts_ai AFTER INSERT ON nodes BEGIN
+             INSERT INTO fts_nodes(rowid, fact, tags) VALUES (new.id, {nf}, {nt});
+         END;
+         CREATE TRIGGER IF NOT EXISTS nodes_fts_ad AFTER DELETE ON nodes BEGIN
+             DELETE FROM fts_nodes WHERE rowid = old.id;
+         END;
+         CREATE TRIGGER IF NOT EXISTS nodes_fts_au AFTER UPDATE OF payload ON nodes BEGIN
+             DELETE FROM fts_nodes WHERE rowid = old.id;
+             INSERT INTO fts_nodes(rowid, fact, tags) VALUES (new.id, {nf}, {nt});
+         END;",
+        nf = fts_fact_sql("new.payload"),
+        nt = fts_tags_sql("new.payload"),
+    ))?;
+    if rebuild {
+        conn.execute(
+            &format!(
+                "INSERT INTO fts_nodes(rowid, fact, tags) SELECT id, {}, {} FROM nodes",
+                fts_fact_sql("payload"),
+                fts_tags_sql("payload")
+            ),
+            [],
+        )?;
+    }
+
+    let had_episode_index: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name = 'fts_episodes')",
+        [],
+        |r| r.get(0),
+    )?;
+    conn.execute_batch(&format!(
+        "CREATE VIRTUAL TABLE IF NOT EXISTS fts_episodes USING fts5(
+             raw_dialogue, content = 'episodes', content_rowid = 'id', {STM_TOKENIZE});
+         CREATE TRIGGER IF NOT EXISTS episodes_fts_ai AFTER INSERT ON episodes BEGIN
+             INSERT INTO fts_episodes(rowid, raw_dialogue) VALUES (new.id, new.raw_dialogue);
+         END;
+         CREATE TRIGGER IF NOT EXISTS episodes_fts_ad AFTER DELETE ON episodes BEGIN
+             INSERT INTO fts_episodes(fts_episodes, rowid, raw_dialogue)
+                 VALUES ('delete', old.id, old.raw_dialogue);
+             DELETE FROM vec_episodes WHERE node_id = old.id;
+         END;
+         CREATE TRIGGER IF NOT EXISTS episodes_fts_au AFTER UPDATE OF raw_dialogue ON episodes BEGIN
+             INSERT INTO fts_episodes(fts_episodes, rowid, raw_dialogue)
+                 VALUES ('delete', old.id, old.raw_dialogue);
+             INSERT INTO fts_episodes(rowid, raw_dialogue) VALUES (new.id, new.raw_dialogue);
+         END;"
+    ))?;
+    if !had_episode_index {
+        conn.execute(
+            "INSERT INTO fts_episodes(fts_episodes) VALUES ('rebuild')",
+            [],
+        )?;
+    }
+    create_vec_table(conn, "vec_episodes", dim)?;
+    // A session's latest turns, for the fact extractor's context.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_episodes_session ON episodes(tenant_id, session_id, id)",
+        [],
+    )?;
     Ok(())
 }
 
@@ -359,6 +463,28 @@ pub fn init_ltm_schema(conn: &Connection, vector_dimension: usize) -> rusqlite::
 ///
 /// Idempotent.
 pub fn create_ltm_doc_bodies(conn: &Connection) -> rusqlite::Result<()> {
+    // LTM schema v3: the index stems words (porter). An index made with the
+    // literal tokenizer is dropped here and rebuilt from `doc_bodies` below.
+    let fts_sql: Option<String> = {
+        use rusqlite::OptionalExtension;
+        conn.query_row(
+            "SELECT sql FROM sqlite_master WHERE name = 'fts_doc_bodies'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?
+    };
+    let legacy = fts_sql
+        .as_deref()
+        .is_some_and(|sql| !sql.contains("porter"));
+    if legacy {
+        conn.execute_batch(
+            "DROP TRIGGER IF EXISTS doc_bodies_ai;
+             DROP TRIGGER IF EXISTS doc_bodies_ad;
+             DROP TRIGGER IF EXISTS doc_bodies_au;
+             DROP TABLE fts_doc_bodies;",
+        )?;
+    }
     conn.execute_batch(
         "
         CREATE TABLE IF NOT EXISTS doc_bodies (
@@ -372,7 +498,8 @@ pub fn create_ltm_doc_bodies(conn: &Connection) -> rusqlite::Result<()> {
             title,
             body,
             content='doc_bodies',
-            content_rowid='id'
+            content_rowid='id',
+            tokenize = 'porter unicode61 remove_diacritics 2'
         );
         CREATE TRIGGER IF NOT EXISTS doc_bodies_ai AFTER INSERT ON doc_bodies BEGIN
             INSERT INTO fts_doc_bodies(rowid, title, body)
@@ -394,6 +521,12 @@ pub fn create_ltm_doc_bodies(conn: &Connection) -> rusqlite::Result<()> {
         END;
         ",
     )?;
+    if legacy {
+        conn.execute(
+            "INSERT INTO fts_doc_bodies(fts_doc_bodies) VALUES ('rebuild')",
+            [],
+        )?;
+    }
     // A store made before the flag existed: its rows are real text (0).
     add_column_if_missing(
         conn,

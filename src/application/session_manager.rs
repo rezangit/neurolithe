@@ -149,12 +149,17 @@ impl SessionManager {
     /// stored, compression or recall problems (e.g. no LLM configured) degrade
     /// the window and are reported in [`ContextWindow::warnings`] instead —
     /// failing the call would invite a retry that archives the message twice.
+    ///
+    /// `occurred_at` is when the turn was said (`None` = now). The archived
+    /// turn is also embedded and indexed (best-effort), so recall can return
+    /// the original wording.
     pub async fn push_dialogue(
         &self,
         tenant_id: &TenantId,
         session_id: &SessionId,
         new_message: &str,
         ccl: &str,
+        occurred_at: Option<&str>,
     ) -> Result<(ContextWindow, i64)> {
         let message_tokens = Self::estimate_tokens(new_message);
         let key = session_key(tenant_id, session_id);
@@ -168,8 +173,26 @@ impl SessionManager {
             raw_dialogue: new_message.to_string(),
             ccl: ccl.to_string(),
             created_at: None,
+            occurred_at: occurred_at.map(str::to_string),
         };
         let episode_id = self.memory_repo.store_episode(&episode)?;
+
+        // 1b. Embed the turn once: it indexes the episode for dialogue recall
+        // and is the query for the relevant facts below.
+        let embedding = match self.embedder.embed_text(new_message).await {
+            Ok(v) => {
+                if let Err(e) = self.memory_repo.index_episode(episode_id, &v) {
+                    tracing::warn!("could not index episode {episode_id}: {e:#}");
+                    warnings.push(format!("dialogue indexing failed: {e:#}"));
+                }
+                Some(v)
+            }
+            Err(e) => {
+                tracing::warn!("embedding failed (episode {episode_id}): {e:#}");
+                warnings.push(format!("fact recall failed: {e:#}"));
+                None
+            }
+        };
 
         // 2. Add to session buffer (evicting idle / least-recently-used sessions)
         let needs_compression = {
@@ -213,13 +236,16 @@ impl SessionManager {
         };
 
         // 5. Retrieve relevant graph facts for the latest message (best-effort).
-        let relevant_facts = match self.relevant_facts(tenant_id, new_message, ccl).await {
-            Ok(facts) => facts,
-            Err(e) => {
-                tracing::warn!("fact recall failed (episode {episode_id}): {e:#}");
-                warnings.push(format!("fact recall failed: {e:#}"));
-                Vec::new()
-            }
+        let relevant_facts = match embedding {
+            None => Vec::new(),
+            Some(embedding) => match self.relevant_facts(tenant_id, new_message, &embedding, ccl) {
+                Ok(facts) => facts,
+                Err(e) => {
+                    tracing::warn!("fact recall failed (episode {episode_id}): {e:#}");
+                    warnings.push(format!("fact recall failed: {e:#}"));
+                    Vec::new()
+                }
+            },
         };
 
         Ok((
@@ -234,16 +260,16 @@ impl SessionManager {
         ))
     }
 
-    async fn relevant_facts(
+    fn relevant_facts(
         &self,
         tenant_id: &TenantId,
         message: &str,
+        embedding: &[f32],
         ccl: &str,
     ) -> Result<Vec<MemoryResult>> {
-        let embedding = self.embedder.embed_text(message).await?;
         self.memory_repo.query_with_graph(
             message,
-            &embedding,
+            embedding,
             tenant_id,
             &TimeFilter::default(),
             &[ccl.to_string()],
@@ -444,11 +470,11 @@ mod tests {
     async fn compression_failure_is_a_warning_not_an_error() {
         let sm = manager(0, 1);
         let (t, s) = (TenantId("t".into()), SessionId("s".into()));
-        sm.push_dialogue(&t, &s, "first message", "reality")
+        sm.push_dialogue(&t, &s, "first message", "reality", None)
             .await
             .unwrap();
         let (ctx, _) = sm
-            .push_dialogue(&t, &s, "second message", "reality")
+            .push_dialogue(&t, &s, "second message", "reality", None)
             .await
             .expect("archived push must succeed");
         assert_eq!(
@@ -492,7 +518,12 @@ mod tests {
             "message three",
             "message four",
         ] {
-            last = Some(sm.push_dialogue(&t, &s, msg, "reality").await.unwrap().0);
+            last = Some(
+                sm.push_dialogue(&t, &s, msg, "reality", None)
+                    .await
+                    .unwrap()
+                    .0,
+            );
         }
         let ctx = last.unwrap();
         assert_eq!(ctx.recent_messages, vec!["message three", "message four"]);
@@ -505,11 +536,11 @@ mod tests {
     async fn sessions_are_isolated_per_tenant() {
         let sm = manager(1_000_000, 10);
         let s = SessionId("default".into());
-        sm.push_dialogue(&TenantId("a".into()), &s, "secret of a", "reality")
+        sm.push_dialogue(&TenantId("a".into()), &s, "secret of a", "reality", None)
             .await
             .unwrap();
         let (ctx, _) = sm
-            .push_dialogue(&TenantId("b".into()), &s, "hello from b", "reality")
+            .push_dialogue(&TenantId("b".into()), &s, "hello from b", "reality", None)
             .await
             .unwrap();
         assert_eq!(ctx.recent_messages, vec!["hello from b".to_string()]);

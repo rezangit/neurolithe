@@ -74,12 +74,13 @@ impl StoreKind {
     }
 }
 
-/// STM schema version: 3 (v1 base schema + meta, v2 single tenant, v3 graph
-/// and dataId indexes).
-pub const STM_SCHEMA_VERSION: i64 = 3;
-/// LTM schema version: 2 (v1 base schema + meta, v2 full-text document
-/// bodies).
-pub const LTM_SCHEMA_VERSION: i64 = 2;
+/// STM schema version: 4 (v1 base schema + meta, v2 single tenant, v3 graph
+/// and dataId indexes, v4 stemmed fact index + searchable dialogue + entity
+/// kind).
+pub const STM_SCHEMA_VERSION: i64 = 4;
+/// LTM schema version: 3 (v1 base schema + meta, v2 full-text document
+/// bodies, v3 stemmed document index).
+pub const LTM_SCHEMA_VERSION: i64 = 3;
 
 /// State threaded through one migration run.
 pub struct MigrationCtx {
@@ -93,8 +94,13 @@ pub struct MigrationCtx {
 /// transaction; must be idempotent against partially-shaped legacy stores.
 pub type Migration = fn(&Transaction, &mut MigrationCtx) -> Result<()>;
 
-const STM_MIGRATIONS: &[Migration] = &[stm_v1_base, stm_v2_single_tenant, stm_v3_indexes];
-const LTM_MIGRATIONS: &[Migration] = &[ltm_v1_base, ltm_v2_document_bodies];
+const STM_MIGRATIONS: &[Migration] = &[
+    stm_v1_base,
+    stm_v2_single_tenant,
+    stm_v3_indexes,
+    stm_v4_search,
+];
+const LTM_MIGRATIONS: &[Migration] = &[ltm_v1_base, ltm_v2_document_bodies, ltm_v3_stemming];
 
 fn create_meta_table(tx: &Transaction) -> Result<()> {
     tx.execute(
@@ -158,6 +164,40 @@ fn stm_v2_single_tenant(tx: &Transaction, ctx: &mut MigrationCtx) -> Result<()> 
 fn stm_v3_indexes(tx: &Transaction, ctx: &mut MigrationCtx) -> Result<()> {
     create_stm_edge_indexes(tx)?;
     ensure_stm_data_id_index(tx, &mut ctx.warnings)
+}
+
+/// v4: recall quality.
+///
+/// - The keyword index covers each fact's text and tags only, stemmed (it
+///   indexed the whole JSON payload, literally); rebuilt from `nodes`.
+/// - Dialogue episodes get `occurred_at`, a stemmed keyword index (built from
+///   the existing turns) and a vector index (filled as new turns arrive; old
+///   turns get vectors from `neurolithe reembed`).
+/// - Relationship targets stored as plain facts tagged `entity` are marked
+///   `kind = "entity"`, so recall stops returning bare names as hits.
+fn stm_v4_search(tx: &Transaction, ctx: &mut MigrationCtx) -> Result<()> {
+    // The episode vectors must match the store's existing vectors.
+    let dim = vec_table_dim(tx, "vec_nodes")?.unwrap_or(ctx.dim);
+    init_schema(tx, dim)?;
+    let entities = tx.execute(
+        "UPDATE nodes SET payload = json_set(payload, '$.kind', 'entity')
+         WHERE json_valid(payload)
+           AND json_extract(payload, '$.kind') IS NULL
+           AND json_extract(payload, '$.dataId') IS NULL
+           AND json_extract(payload, '$.tags') = json('[\"entity\"]')",
+        [],
+    )?;
+    let episodes: i64 = tx.query_row("SELECT COUNT(*) FROM episodes", [], |r| r.get(0))?;
+    if episodes > 0 {
+        ctx.warnings.push(format!(
+            "{episodes} dialogue turn(s) stored before this version are now keyword-searchable; \
+             to make them searchable by meaning too, run `neurolithe reembed`."
+        ));
+    }
+    if entities > 0 {
+        tracing::info!("marked {entities} relationship target(s) as entity nodes");
+    }
+    Ok(())
 }
 
 /// Create the STM dataId expression index unless a node payload is not
@@ -250,6 +290,13 @@ fn ltm_v2_document_bodies(tx: &Transaction, ctx: &mut MigrationCtx) -> Result<()
              data_id (or, in Kafka mode, re-send its document event)."
         ));
     }
+    Ok(())
+}
+
+/// v3: the document-body keyword index stems words (rebuilt from the stored
+/// bodies; see [`create_ltm_doc_bodies`]).
+fn ltm_v3_stemming(tx: &Transaction, _ctx: &mut MigrationCtx) -> Result<()> {
+    create_ltm_doc_bodies(tx)?;
     Ok(())
 }
 
@@ -753,8 +800,8 @@ mod tests {
         .unwrap();
 
         let report = migrate_store(&conn, StoreKind::Ltm, Some(&path), 4).unwrap();
-        assert_eq!((report.from_version, report.to_version), (1, 2));
-        assert_eq!(LTM_SCHEMA_VERSION, 2);
+        assert_eq!((report.from_version, report.to_version), (1, 3));
+        assert_eq!(LTM_SCHEMA_VERSION, 3);
         assert!(report.backup.is_some(), "backed up before migrating");
         assert_eq!(backups(&dir).len(), 1);
 
@@ -792,7 +839,7 @@ mod tests {
 
         // Idempotent: opening again changes nothing.
         let again = migrate_store(&conn, StoreKind::Ltm, Some(&path), 4).unwrap();
-        assert_eq!(again.from_version, 2);
+        assert_eq!(again.from_version, 3);
         assert!(again.warnings.is_empty());
     }
 
@@ -852,7 +899,7 @@ mod tests {
     fn fresh_ltm_store_has_document_bodies() {
         let conn = init_db(None as Option<&String>).unwrap();
         let report = migrate_store(&conn, StoreKind::Ltm, None, 4).unwrap();
-        assert_eq!(report.to_version, 2);
+        assert_eq!(report.to_version, 3);
         assert!(report.warnings.is_empty(), "{:?}", report.warnings);
         assert!(table_exists(&conn, "doc_bodies").unwrap());
         assert!(table_exists(&conn, "fts_doc_bodies").unwrap());
@@ -986,7 +1033,7 @@ mod tests {
     fn fresh_stm_store_has_graph_and_data_id_indexes() {
         let conn = init_db(None as Option<&String>).unwrap();
         prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
-        assert_eq!(STM_SCHEMA_VERSION, 3);
+        assert_eq!(STM_SCHEMA_VERSION, 4);
         assert_eq!(stm_indexes(&conn), ALL_STM_INDEXES);
     }
 
@@ -1006,7 +1053,7 @@ mod tests {
 
         let report = prepare_store(&conn, StoreKind::Stm, Some(&path), &ident("m", 4)).unwrap();
 
-        assert_eq!((report.from_version, report.to_version), (2, 3));
+        assert_eq!((report.from_version, report.to_version), (2, 4));
         assert!(report.backup.is_some(), "an existing store is backed up");
         assert!(report.warnings.is_empty(), "{:?}", report.warnings);
         assert_eq!(stm_indexes(&conn), ALL_STM_INDEXES);
@@ -1038,7 +1085,7 @@ mod tests {
 
         let report = prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
 
-        assert_eq!(report.to_version, 3);
+        assert_eq!(report.to_version, 4);
         assert_eq!(stm_indexes(&conn), ["idx_edges_source", "idx_edges_target"]);
         let warning = report
             .warnings
@@ -1071,7 +1118,7 @@ mod tests {
 
         // Still malformed: the next open warns again and doesn't fail.
         let again = prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
-        assert_eq!((again.from_version, again.to_version), (3, 3));
+        assert_eq!((again.from_version, again.to_version), (4, 4));
         assert!(
             again.warnings.iter().any(|w| w.contains("dataId")),
             "{:?}",

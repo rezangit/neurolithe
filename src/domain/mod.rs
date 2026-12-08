@@ -1,5 +1,6 @@
 pub mod cognition;
 pub mod decay;
+pub mod extraction;
 pub mod ltm;
 pub mod models;
 pub mod ports;

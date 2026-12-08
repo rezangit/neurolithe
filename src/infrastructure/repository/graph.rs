@@ -2,21 +2,82 @@
 //! support/content updates, and the read reinforcement that resets decay.
 
 use super::vector_index::{index_if_eligible, unindex};
-use crate::domain::models::{Edge, Episode, MemoryNode};
+use crate::domain::models::{Edge, Episode, MemoryNode, SessionId, TenantId};
 use anyhow::Result;
 use rusqlite::{Connection, params};
 
 pub(super) fn store_episode(conn: &Connection, episode: &Episode) -> Result<i64> {
     conn.execute(
-        "INSERT INTO episodes (tenant_id, session_id, raw_dialogue, ccl) VALUES (?1, ?2, ?3, ?4)",
+        "INSERT INTO episodes (tenant_id, session_id, raw_dialogue, ccl, occurred_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
         params![
             episode.tenant_id.0,
             episode.session_id.0,
             episode.raw_dialogue,
-            episode.ccl
+            episode.ccl,
+            episode.occurred_at
         ],
     )?;
     Ok(conn.last_insert_rowid())
+}
+
+/// Index an episode's vector in `vec_episodes` (replacing any earlier one).
+/// An empty or all-zero vector is not indexed.
+pub(super) fn index_episode(conn: &Connection, episode_id: i64, embedding: &[f32]) -> Result<()> {
+    if !embedding.iter().any(|x| *x != 0.0) {
+        return Ok(());
+    }
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "DELETE FROM vec_episodes WHERE node_id = ?1",
+        params![episode_id],
+    )?;
+    tx.execute(
+        "INSERT INTO vec_episodes(node_id, embedding) VALUES (?1, ?2)",
+        params![
+            episode_id,
+            crate::infrastructure::embedding_codec::as_blob(embedding)
+        ],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// The `limit` episodes of one session stored before `before_id`, oldest
+/// first.
+pub(super) fn recent_episodes(
+    conn: &Connection,
+    tenant_id: &TenantId,
+    session_id: &SessionId,
+    before_id: i64,
+    limit: usize,
+) -> Result<Vec<Episode>> {
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
+    let mut stmt = conn.prepare(
+        "SELECT id, raw_dialogue, ccl, created_at, occurred_at FROM episodes
+         WHERE tenant_id = ?1 AND session_id = ?2 AND id < ?3
+         ORDER BY id DESC LIMIT ?4",
+    )?;
+    let mut episodes = stmt
+        .query_map(
+            params![tenant_id.0, session_id.0, before_id, limit as i64],
+            |r| {
+                Ok(Episode {
+                    id: Some(r.get(0)?),
+                    tenant_id: tenant_id.clone(),
+                    session_id: session_id.clone(),
+                    raw_dialogue: r.get(1)?,
+                    ccl: r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                    created_at: r.get(3)?,
+                    occurred_at: r.get(4)?,
+                })
+            },
+        )?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    episodes.reverse();
+    Ok(episodes)
 }
 
 pub(super) fn store_node(conn: &Connection, node: &MemoryNode, embedding: &[f32]) -> Result<i64> {

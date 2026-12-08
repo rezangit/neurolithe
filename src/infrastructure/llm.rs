@@ -455,9 +455,22 @@ fn extraction_prompt(valid_ccls: &[crate::domain::models::CclDefinition]) -> Str
         .join("\n");
 
     format!("
-            Extract independent factual statements from the user's dialogue.
-            Only extract facts that represent long-term knowledge, preferences, or identifiers.
-            For each fact, also extract any relationships to other entities with temporal bounds.
+            You extract memories from one turn of a conversation, so that they can be found later \
+by someone asking about it.
+            The input gives the message date, sometimes the earlier turns of the conversation (context \
+only), and the new message. Extract facts from the NEW MESSAGE only; use the earlier turns just to \
+understand it (who \"she\" is, what \"it\" or \"there\" refers to).
+            Extract everything worth remembering that the new message states: events and what \
+happened at them, plans, decisions, reasons, feelings, descriptions and details (names, places, \
+numbers, colours, titles, items), as well as preferences, relationships and identities. Skip \
+greetings, thanks and small talk that states nothing.
+            Write each fact as one self-contained sentence that makes sense on its own: name the people \
+involved (never \"I\", \"he\", \"she\" or \"they\"; the speaker is named before the colon in a \
+message such as \"Ana: ...\"), keep the specific details, and write dates as absolute dates \
+resolved against the message date (\"last Saturday\" said on 2023-05-08 becomes \"on 2023-05-06\"; \
+\"last week\" becomes \"in the week before 2023-05-08\"). Do not invent anything the message does \
+not say.
+            For each fact, also extract its relationships to other entities with temporal bounds.
             The available Cognitive Context Layers (CCL) are:
 {}
             You MUST assign a valid 'ccl' to each fact and relationship based on these definitions.
@@ -760,9 +773,14 @@ fn extract_json_object(content: &str) -> Option<&str> {
 /// inputs stop early on their own and cost nothing extra.
 const COMPRESS_MAX_TOKENS: u32 = 8192;
 
-/// Output-token ceiling for the small structured calls (fact extraction, CCL
-/// descriptions) whose responses are inherently short.
+/// Output-token ceiling for the small calls (CCL descriptions) whose
+/// responses are inherently short.
 const SHORT_MAX_TOKENS: u32 = 1024;
+
+/// Output-token ceiling for fact extraction. A detailed turn yields many
+/// self-contained facts with relationships; a reply cut off mid-JSON can't be
+/// parsed and loses every fact of the turn.
+const EXTRACT_MAX_TOKENS: u32 = 4096;
 
 pub struct AnthropicClient {
     client: Client,
@@ -812,7 +830,7 @@ impl ChatModel for AnthropicClient {
         valid_ccls: &[crate::domain::models::CclDefinition],
     ) -> Result<Vec<ExtractedFact>> {
         let text = self
-            .message(&extraction_prompt(valid_ccls), dialogue, SHORT_MAX_TOKENS)
+            .message(&extraction_prompt(valid_ccls), dialogue, EXTRACT_MAX_TOKENS)
             .await?;
         if text.trim().is_empty() {
             return Ok(Vec::new());

@@ -33,21 +33,21 @@ fn plan(conn: &Connection, sql: &str) -> String {
 }
 
 /// Every combination of legs a search can run (vector-only, keyword-only,
-/// both).
-const ALL_LEG_SETS: [Legs; 3] = [
-    Legs {
-        vector: true,
-        keyword: false,
-    },
-    Legs {
-        vector: false,
-        keyword: true,
-    },
-    Legs {
-        vector: true,
-        keyword: true,
-    },
-];
+/// both), each with and without the distance cutoff and report.
+fn all_leg_sets() -> Vec<Legs> {
+    let mut sets = Vec::new();
+    for (vector, keyword) in [(true, false), (false, true), (true, true)] {
+        for (cutoff, distance) in [(false, false), (true, true), (false, true)] {
+            sets.push(Legs {
+                vector,
+                keyword,
+                cutoff,
+                distance,
+            });
+        }
+    }
+    sets
+}
 
 /// No plan step reads the whole `edges` table (aliased `e` or not).
 fn assert_no_edge_scan(plan: &str) {
@@ -78,7 +78,7 @@ fn about_subjects_use_the_source_index() {
 fn graph_expansion_uses_both_edge_indexes() {
     let conn = migrated_stm();
     // Vector-only and hybrid (with the FTS keyword leg).
-    for legs in ALL_LEG_SETS {
+    for legs in all_leg_sets() {
         let p = plan(&conn, &graph_query_sql(legs));
         assert!(p.contains("idx_edges_source"), "{p}");
         assert!(p.contains("idx_edges_target"), "{p}");
@@ -140,7 +140,7 @@ fn document_fact_lookups_use_the_expression_index() {
 #[test]
 fn fused_ranking_reads_nodes_by_key() {
     let conn = migrated_stm();
-    for legs in ALL_LEG_SETS {
+    for legs in all_leg_sets() {
         let sql = format!("{} SELECT node_id FROM fused", fused_hits_sql(legs));
         let p = plan(&conn, &sql);
         let node_reads: Vec<&str> = p

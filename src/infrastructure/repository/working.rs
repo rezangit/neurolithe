@@ -48,6 +48,9 @@ pub(super) fn recent_in_context(
                         data_id: row.get(5)?,
                         context_key: row.get(4)?,
                         score: None,
+                        distance: None,
+                        source: None,
+                        occurred_at: None,
                     },
                 ))
             },
