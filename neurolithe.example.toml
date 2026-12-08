@@ -79,6 +79,8 @@ provider = "none"
 # dialogue_k = 5         # original dialogue turns query_memory adds after the facts (0–50; 0 = none)
 # passage_chars = 600    # length of the matching passage returned with a document hit (50–8000)
 # max_distance = 1.0     # drop hits farther than this from the query (unset = no cutoff)
+# graph_weight = 0.5     # weight of the graph list: facts linked to what the query names (0 = off)
+# graph_seed_hits = 0    # also follow the entities of this many top hits (0–20)
 
 # [log]
 # Diagnostics go to stderr only (stdout is the MCP transport). RUST_LOG, when
