@@ -517,7 +517,7 @@ JSON: {\"questions\": [[\"...\", \"...\"], ...]}, one list per fact, in the fact
 /// Parse `{"questions": [[...], ...]}` out of a model reply; a list that is
 /// not an array of strings reads as empty.
 fn parse_questions(json_text: &str) -> Result<Vec<Vec<String>>> {
-    let parsed: serde_json::Value = serde_json::from_str(json_text)
+    let parsed = first_json_value(json_text)
         .map_err(|e| anyhow!("model returned invalid JSON for fact questions: {e}"))?;
     let lists = parsed["questions"]
         .as_array()
@@ -547,9 +547,19 @@ fn ccl_description_prompt(ccl_name: &str, context: &str) -> String {
 
 const COMPRESS_SYSTEM: &str = "Compress the following conversation into a dense, factual summary. Preserve all key facts, decisions, and context. Remove filler and redundancy. Output only the summary text.";
 
+/// The first JSON value in a model reply, ignoring whatever follows it (a
+/// model sometimes adds a note, or a second object, after the JSON asked for).
+fn first_json_value(text: &str) -> serde_json::Result<serde_json::Value> {
+    let start = text.find(['{', '[']).unwrap_or(0);
+    serde_json::Deserializer::from_str(&text[start..])
+        .into_iter::<serde_json::Value>()
+        .next()
+        .unwrap_or_else(|| serde_json::from_str(""))
+}
+
 /// Parse `{"facts": [...]}` out of a model reply.
 fn parse_facts(json_text: &str) -> Result<Vec<ExtractedFact>> {
-    let parsed: serde_json::Value = serde_json::from_str(json_text)
+    let parsed = first_json_value(json_text)
         .map_err(|e| anyhow!("model returned invalid JSON for fact extraction: {e}"))?;
     Ok(serde_json::from_value(parsed["facts"].clone())?)
 }
@@ -1128,6 +1138,19 @@ mod tests {
 
     /// DEV-6: a reply where `}` precedes the first `{` used to panic on an
     /// out-of-order slice; now it's simply "no JSON object".
+    #[test]
+    fn text_after_the_json_is_ignored() {
+        let facts = parse_facts(
+            "{\"facts\": [{\"fact\": \"Ana paints.\", \"ccl\": \"reality\", \"tags\": [], \"relationships\": []}]}\n\n{\"note\": \"x\"} done",
+        )
+        .unwrap();
+        assert_eq!(facts.len(), 1);
+        assert_eq!(facts[0].fact, "Ana paints.");
+        assert!(parse_facts("no json here").is_err());
+        let q = parse_questions("{\"questions\": [[\"a?\"]]}\nNote: ok").unwrap();
+        assert_eq!(q, vec![vec!["a?"]]);
+    }
+
     #[test]
     fn parse_questions_is_lenient_per_list() {
         let q = parse_questions(r#"{"questions": [["a?", "b?"], null, ["c?", 3]]}"#).unwrap();
