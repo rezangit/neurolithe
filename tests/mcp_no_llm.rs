@@ -82,8 +82,8 @@ fn store_memory_questions_are_searchable_not_returned() {
     let res = server.call_tool(
         "store_memory",
         json!({
-            "fact_text": "Ana is researching adoption agencies.",
-            "questions": ["What are Ana's plans for the summer?"]
+            "fact_text": "Ana is looking at cooking schools.",
+            "questions": ["What are Ana's plans for the spring?"]
         }),
     );
     assert!(!res.is_error, "{}", res.text);
@@ -97,7 +97,7 @@ fn store_memory_questions_are_searchable_not_returned() {
     let res = server.call_tool("query_memory", json!({"query": "summer", "k": 1}));
     assert!(!res.is_error, "{}", res.text);
     assert!(
-        res.text.contains("Ana is researching adoption agencies."),
+        res.text.contains("Ana is looking at cooking schools."),
         "{}",
         res.text
     );

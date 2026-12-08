@@ -291,6 +291,10 @@ pub struct EvalReport {
     pub embedding_calls: usize,
     pub entities: usize,
     pub edges: usize,
+    /// Average questions per fact.
+    pub questions_per_fact: f64,
+    /// Distinct questions written for three or more facts (too generic).
+    pub shared_questions: usize,
     /// Per variant: its name, coverage at each k, misses at the largest k.
     pub modes: Vec<(String, Vec<Coverage>, Misses)>,
 }
@@ -373,6 +377,7 @@ pub async fn run_eval(
         }
     }
     let stats = repo.graph_stats(&tenant)?;
+    let (questions_per_fact, shared_questions) = question_stats(&repo.export_tenant(&tenant)?);
 
     let k_max = cfg.ks.iter().copied().max().unwrap_or(10);
     let mut modes = Vec::new();
@@ -445,8 +450,36 @@ pub async fn run_eval(
         embedding_calls,
         entities: stats.0,
         edges: stats.1,
+        questions_per_fact,
+        shared_questions,
         modes,
     })
+}
+
+/// (average questions per fact, distinct questions on three or more facts)
+/// from a tenant export.
+fn question_stats(export: &str) -> (f64, usize) {
+    let v: serde_json::Value = serde_json::from_str(export).unwrap_or_default();
+    let facts = v["extracted_facts"].as_array().cloned().unwrap_or_default();
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    let mut total = 0;
+    let mut n = 0;
+    for f in &facts {
+        if f.get("kind").is_some() || f.get("fact").is_none() {
+            continue;
+        }
+        n += 1;
+        for q in f["questions"].as_array().into_iter().flatten() {
+            if let Some(q) = q.as_str() {
+                total += 1;
+                *counts.entry(q.to_lowercase()).or_default() += 1;
+            }
+        }
+    }
+    (
+        total as f64 / n.max(1) as f64,
+        counts.values().filter(|c| **c >= 3).count(),
+    )
 }
 
 impl EvalReport {
@@ -454,7 +487,8 @@ impl EvalReport {
     pub fn render(&self, verbose: bool) -> String {
         let mut out = format!(
             "Ingest: {} turns, {} facts, {} turns without a fact, {} entity/period nodes, {} \
-             edges; {} extraction call(s), {} embedding call(s) ({:.2} per turn)\n",
+             edges; {} extraction call(s), {} embedding call(s) ({:.2} per turn); {:.2} \
+             questions per fact, {} question(s) shared by 3+ facts\n",
             self.turns,
             self.facts,
             self.turns_without_facts,
@@ -462,7 +496,9 @@ impl EvalReport {
             self.edges,
             self.extraction_calls,
             self.embedding_calls,
-            self.embedding_calls as f64 / self.turns.max(1) as f64
+            self.embedding_calls as f64 / self.turns.max(1) as f64,
+            self.questions_per_fact,
+            self.shared_questions
         );
         for (name, cov, misses) in &self.modes {
             out.push_str(&format!("\n{name}\n"));

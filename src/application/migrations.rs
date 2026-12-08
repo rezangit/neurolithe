@@ -1300,7 +1300,7 @@ mod tests {
         .unwrap();
         conn.execute_batch(
             r#"INSERT INTO nodes (tenant_id, payload) VALUES
-                 ('default', '{"fact":"Ana is researching adoption agencies","questions":["What are Ana''s plans for the summer?"]}'),
+                 ('default', '{"fact":"Ana is looking at cooking schools","questions":["What are Ana''s plans for the spring?"]}'),
                  ('default', '{"fact":"Ben paints"}');"#,
         )
         .unwrap();

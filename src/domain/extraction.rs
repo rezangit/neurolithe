@@ -132,21 +132,21 @@ mod tests {
     #[test]
     fn input_carries_date_context_and_message() {
         let input = extractor_input(
-            "Caroline: I went there yesterday.",
+            "Ana: I went there yesterday.",
             "2023-05-08T13:56:00",
             &[
-                turn("Melanie: How was the support group?", Some("2023-05-08")),
-                turn("Caroline: Which one?", None),
+                turn("Ben: How was the choir rehearsal?", Some("2023-05-08")),
+                turn("Ana: Which one?", None),
             ],
         );
         assert!(input.starts_with("Message date: 2023-05-08 "), "{input}");
         let ctx = input.find(CONTEXT_HEADING).unwrap();
         let msg = input.find(MESSAGE_HEADING).unwrap();
         assert!(ctx < msg, "context comes before the message");
-        assert!(input.contains("[2023-05-08] Melanie: How was the support group?"));
+        assert!(input.contains("[2023-05-08] Ben: How was the choir rehearsal?"));
         // An earlier turn without a timestamp is dated by when it was stored.
-        assert!(input.contains("[2026-12-07] Caroline: Which one?"));
-        assert!(input.ends_with("Caroline: I went there yesterday."));
+        assert!(input.contains("[2026-12-07] Ana: Which one?"));
+        assert!(input.ends_with("Ana: I went there yesterday."));
     }
 
     #[test]
@@ -167,20 +167,17 @@ mod tests {
     fn questions_input_numbers_the_facts_after_their_turn() {
         let input = questions_input(
             Some((
-                "Caroline: Researching adoption agencies!",
+                "Ana: Looking at cooking schools!",
                 "2023-07-17",
-                &[turn("Melanie: Any fun plans for the summer?", None)],
+                &[turn("Ben: Any plans for the spring?", None)],
             )),
-            &[
-                "Caroline is researching adoption agencies.".into(),
-                "B".into(),
-            ],
+            &["Ana is looking at cooking schools.".into(), "B".into()],
         );
-        assert!(input.contains("Melanie: Any fun plans for the summer?"));
+        assert!(input.contains("Ben: Any plans for the spring?"));
         let msg = input.find(MESSAGE_HEADING).unwrap();
         let facts = input.find(FACTS_HEADING).unwrap();
         assert!(msg < facts);
-        assert!(input.ends_with("1. Caroline is researching adoption agencies.\n2. B\n"));
+        assert!(input.ends_with("1. Ana is looking at cooking schools.\n2. B\n"));
 
         let bare = questions_input(None, &["A".into()]);
         assert_eq!(bare, format!("{FACTS_HEADING}\n1. A\n"));

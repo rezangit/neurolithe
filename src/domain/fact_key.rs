@@ -2,7 +2,7 @@
 //!
 //! A fact's sentence alone is a poor search key: a question asked in other
 //! words, or about the question a reply answered ("Any fun plans for the
-//! summer?" → "Caroline is researching adoption agencies."), ranks it low.
+//! spring?" → "Ana is looking at cooking schools."), ranks it low.
 //! So each fact may carry a few short questions it answers, written by the
 //! extractor (or the caller of `store_memory`). They are stored in the
 //! payload under [`QUESTIONS_KEY`], indexed by the keyword leg (their own
