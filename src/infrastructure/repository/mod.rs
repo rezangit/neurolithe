@@ -95,6 +95,14 @@ impl MemoryRepository for SqliteMemoryRepository {
         graph::store_node(&self.conn, node, embedding)
     }
 
+    fn fact_sources(&self, tenant_id: &TenantId) -> Result<Vec<(String, Option<i64>)>> {
+        inspect::fact_sources(&self.conn, tenant_id)
+    }
+
+    fn graph_stats(&self, tenant_id: &TenantId) -> Result<(usize, usize)> {
+        inspect::graph_stats(&self.conn, tenant_id)
+    }
+
     fn store_edge(&self, edge: &Edge) -> Result<()> {
         graph::store_edge(&self.conn, edge)
     }

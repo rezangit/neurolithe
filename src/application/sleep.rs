@@ -332,6 +332,7 @@ mod tests {
                             ccl: "reality".into(),
                             valid_from: None,
                             valid_until: None,
+                            entity_type: None,
                         })
                         .collect(),
                 })

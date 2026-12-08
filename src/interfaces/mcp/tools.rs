@@ -197,6 +197,7 @@ fn query_request(args: &Args, scope: QueryScope) -> ArgResult<QueryRequest> {
         } else {
             None
         },
+        graph: if stm { args.opt_bool("graph")? } else { None },
     })
 }
 

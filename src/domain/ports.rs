@@ -35,6 +35,14 @@ pub trait MemoryRepository {
     /// One stored dialogue turn, if it exists.
     fn get_episode(&self, episode_id: i64) -> Result<Option<Episode>>;
 
+    /// Every fact's text and the dialogue turn it was first taken from
+    /// (`None` for facts with no turn), entities and other graph anchors
+    /// left out. For evaluation: maps a recalled fact back to its turn.
+    fn fact_sources(&self, tenant_id: &TenantId) -> Result<Vec<(String, Option<i64>)>>;
+
+    /// The graph's size for a tenant: (entity and period nodes, edges).
+    fn graph_stats(&self, tenant_id: &TenantId) -> Result<(usize, usize)>;
+
     /// Active plain facts with no questions yet (see `domain::fact_key`),
     /// oldest first: what `neurolithe enrich` backfills. Entities, turns,
     /// subjects and document facts are left out.
@@ -330,6 +338,10 @@ pub struct ExtractedRelationship {
     pub valid_from: Option<String>,
     #[serde(default)]
     pub valid_until: Option<String>,
+    /// What kind of thing the target is (see `domain::graph::ENTITY_TYPES`);
+    /// missing or unknown reads as `thing`.
+    #[serde(default, rename = "type")]
+    pub entity_type: Option<String>,
 }
 
 /// Prefix of every "no chat model" error and of the `learning_error` that

@@ -95,6 +95,9 @@ pub struct RecallOptions {
     pub max_distance: Option<f64>,
     /// Report each hit's vector distance.
     pub with_distance: bool,
+    /// Run the graph leg (facts linked to what the query is about): `None`
+    /// = `[retrieval] graph_weight > 0`, `Some(false)` = off for this call.
+    pub graph: Option<bool>,
 }
 
 /// Temporal filter for memory queries
