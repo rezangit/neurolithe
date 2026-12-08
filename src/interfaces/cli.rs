@@ -661,6 +661,7 @@ pub async fn enrich_command(config: &AppConfig, out: &mut dyn Write) -> Result<(
 }
 
 /// `neurolithe eval`: see [`Command::Eval`] and `application::eval`.
+#[allow(clippy::too_many_arguments)]
 pub async fn eval_command(
     config: &AppConfig,
     file: &Path,
