@@ -6,17 +6,28 @@
 //! [`anchor_fact`] keeps it in the fact with the date it was said and, when
 //! the expression is one of the common forms below, the dates it means:
 //!
-//! `Melanie went camping two weekends ago ("two weekends ago", said 2023-07-17
+//! `Ana went hiking two weekends ago ("two weekends ago", said 2023-07-17
 //! = 2023-07-08 to 2023-07-09).`
 //!
-//! Resolved forms: today / tonight, yesterday, the day before yesterday,
-//! tomorrow, N days ago, in N days, last / this / next week, N weeks ago,
-//! last / this weekend, N weekends ago, last / next <weekday>, last / this /
-//! next month, N months ago, last / this / next year, N years ago. Anything
-//! else ("last summer", "recently") is kept with its anchor date only.
+//! Resolved relative forms: today / tonight, yesterday, the day before
+//! yesterday, tomorrow, N days ago, in N days, last / this / next week, N
+//! weeks ago, last / this weekend, N weekends ago, last / next <weekday>
+//! (also abbreviated: "last Fri", "last Tues"), last / this / next month, N
+//! months ago, last / this / next year, N years ago, a few (or several)
+//! days / weeks / months / years ago, earlier this week / month / year, and
+//! seasons (this / last / next summer, summer 2023). Hedges ("about five
+//! years ago", "around last May") are ignored. Absolute forms resolve too:
+//! a year (2020), a month (May, May 2023, the end of March), a day (May 24,
+//! 24 May 2023, June 14th); a month or day without a year is in the year it
+//! was said. Anything else ("recently", a bare "Saturday", whose direction
+//! is unknown) is kept with its anchor date only.
 //!
 //! Weeks run Monday to Sunday; a weekend is Saturday and Sunday; "last
 //! weekend" is the latest weekend that ended before the day it was said.
+//! "This week" is the whole week (a plan for later in the week is in it);
+//! "earlier this week" ends on the day it was said. Seasons are
+//! meteorological, northern hemisphere: spring March to May, summer June to
+//! August, autumn September to November, winter December to February.
 //!
 //! [`ExtractedFact::when`]: crate::domain::ports::ExtractedFact::when
 
@@ -132,7 +143,7 @@ fn number(word: &str) -> Option<i64> {
 
 fn weekday_named(word: &str) -> Option<i64> {
     let w = word.strip_suffix('s').unwrap_or(word);
-    [
+    let full = [
         "monday",
         "tuesday",
         "wednesday",
@@ -140,10 +151,208 @@ fn weekday_named(word: &str) -> Option<i64> {
         "friday",
         "saturday",
         "sunday",
-    ]
-    .iter()
-    .position(|d| *d == w)
-    .map(|p| p as i64)
+    ];
+    if let Some(p) = full.iter().position(|d| *d == w) {
+        return Some(p as i64);
+    }
+    Some(match word {
+        "mon" => 0,
+        "tue" | "tues" => 1,
+        "wed" => 2,
+        "thu" | "thur" | "thurs" => 3,
+        "fri" => 4,
+        "sat" => 5,
+        "sun" => 6,
+        _ => return None,
+    })
+}
+
+/// January = 1 … December = 12, full or abbreviated.
+fn month_named(word: &str) -> Option<i64> {
+    const MONTHS: [&str; 12] = [
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+    ];
+    if let Some(p) = MONTHS.iter().position(|m| *m == word) {
+        return Some(p as i64 + 1);
+    }
+    let abbrev = match word {
+        "sept" => "sep",
+        w if w.len() == 3 => w,
+        _ => return None,
+    };
+    MONTHS
+        .iter()
+        .position(|m| m.starts_with(abbrev))
+        .map(|p| p as i64 + 1)
+}
+
+/// A plausible four-digit year.
+fn year_named(word: &str) -> Option<i64> {
+    (word.len() == 4)
+        .then(|| word.parse::<i64>().ok())
+        .flatten()
+        .filter(|y| (1900..=2200).contains(y))
+}
+
+/// A day of the month: `14`, `14th`, `1st`, `22nd`, `3rd`.
+fn day_named(word: &str) -> Option<i64> {
+    let digits = word
+        .strip_suffix("st")
+        .or_else(|| word.strip_suffix("nd"))
+        .or_else(|| word.strip_suffix("rd"))
+        .or_else(|| word.strip_suffix("th"))
+        .unwrap_or(word);
+    (digits.len() <= 2)
+        .then(|| digits.parse::<i64>().ok())
+        .flatten()
+        .filter(|d| (1..=31).contains(d))
+}
+
+/// The day number of a calendar date, if it exists.
+fn date(y: i64, m: i64, d: i64) -> Option<i64> {
+    let days = days_from_civil(y, m, d);
+    (civil(days) == (y, m, d)).then_some(days)
+}
+
+/// Which part of a month: early (1–10), mid (11–20), late (21–end).
+fn month_part(word: &str) -> Option<u8> {
+    Some(match word {
+        "early" | "beginning" | "start" => 0,
+        "mid" | "middle" => 1,
+        "late" | "end" => 2,
+        _ => return None,
+    })
+}
+
+fn part_of_month(y: i64, m: i64, part: u8) -> Span {
+    let (first, last) = Span::Month(y, m).bounds();
+    let (first, last) = (
+        parse_day(&first).unwrap_or(0),
+        parse_day(&last).unwrap_or(0),
+    );
+    match part {
+        0 => Span::Days(first, first + 9),
+        1 => Span::Days(first + 10, first + 19),
+        _ => Span::Days(first + 20, last),
+    }
+}
+
+/// 0 spring, 1 summer, 2 autumn, 3 winter.
+fn season_named(word: &str) -> Option<i64> {
+    Some(match word {
+        "spring" => 0,
+        "summer" => 1,
+        "autumn" | "fall" => 2,
+        "winter" => 3,
+        _ => return None,
+    })
+}
+
+/// The season `s` that starts in year `y` (winter: December `y` to
+/// February `y + 1`).
+fn season_in(s: i64, y: i64) -> Span {
+    let (from, to) = match s {
+        0 => (date(y, 3, 1), date(y, 5, 31)),
+        1 => (date(y, 6, 1), date(y, 8, 31)),
+        2 => (date(y, 9, 1), date(y, 11, 30)),
+        _ => (date(y, 12, 1), date(y + 1, 3, 1).map(|d| d - 1)),
+    };
+    Span::Days(from.unwrap_or(0), to.unwrap_or(0))
+}
+
+fn span_start(span: &Span) -> i64 {
+    parse_day(&span.bounds().0).unwrap_or(0)
+}
+
+fn span_end(span: &Span) -> i64 {
+    parse_day(&span.bounds().1).unwrap_or(0)
+}
+
+/// `this` (`by = 0`: the one containing `d`, else the next to start), `last`
+/// (`-1`: the latest that ended before `d`) or `next` (`1`: the first to
+/// start after `d`) season `s`.
+fn season_shift(s: i64, d: i64, by: i64) -> Span {
+    let y = civil(d).0;
+    // Every instance around `d`, oldest first.
+    let around: Vec<Span> = (y - 2..=y + 1).map(|yy| season_in(s, yy)).collect();
+    match by {
+        0 => around
+            .iter()
+            .find(|sp| span_end(sp) >= d)
+            .cloned()
+            .unwrap_or_else(|| season_in(s, y)),
+        b if b < 0 => around
+            .iter()
+            .rev()
+            .find(|sp| span_end(sp) < d)
+            .cloned()
+            .unwrap_or_else(|| season_in(s, y - 1)),
+        _ => around
+            .iter()
+            .find(|sp| span_start(sp) > d)
+            .cloned()
+            .unwrap_or_else(|| season_in(s, y + 1)),
+    }
+}
+
+/// An absolute date expression (no direction needed): a year, a month, a
+/// part of a month, a day, with or without a year; a season with a year.
+fn absolute(words: &[&str], said: i64) -> Option<Span> {
+    let said_year = civil(said).0;
+    let span = match words {
+        [y] if year_named(y).is_some() => Span::Year(year_named(y)?),
+        [m] if month_named(m).is_some() => Span::Month(said_year, month_named(m)?),
+        [m, y] if month_named(m).is_some() && year_named(y).is_some() => {
+            Span::Month(year_named(y)?, month_named(m)?)
+        }
+        [p, m] if month_part(p).is_some() && month_named(m).is_some() => {
+            part_of_month(said_year, month_named(m)?, month_part(p)?)
+        }
+        [p, m, y] if month_part(p).is_some() && month_named(m).is_some() => {
+            part_of_month(year_named(y)?, month_named(m)?, month_part(p)?)
+        }
+        [m, dd] if month_named(m).is_some() && day_named(dd).is_some() => {
+            Span::Day(date(said_year, month_named(m)?, day_named(dd)?)?)
+        }
+        [dd, m] if month_named(m).is_some() && day_named(dd).is_some() => {
+            Span::Day(date(said_year, month_named(m)?, day_named(dd)?)?)
+        }
+        [m, dd, y] if month_named(m).is_some() && day_named(dd).is_some() => {
+            Span::Day(date(year_named(y)?, month_named(m)?, day_named(dd)?)?)
+        }
+        [dd, m, y] if month_named(m).is_some() && day_named(dd).is_some() => {
+            Span::Day(date(year_named(y)?, month_named(m)?, day_named(dd)?)?)
+        }
+        [s, y] if season_named(s).is_some() && year_named(y).is_some() => {
+            season_in(season_named(s)?, year_named(y)?)
+        }
+        _ => return None,
+    };
+    Some(span)
+}
+
+/// "A few" / "several" units before `d`, as a range: two to four (days:
+/// two to five) units back.
+fn few_ago(unit: &str, d: i64) -> Option<Span> {
+    let from_to = |a: &Span, b: &Span| Span::Days(span_start(a), span_end(b));
+    Some(match unit {
+        "day" | "days" => Span::Days(d - 5, d - 2),
+        "week" | "weeks" => from_to(&week_of(d - 28), &week_of(d - 14)),
+        "month" | "months" => from_to(&month_shift(d, -4), &month_shift(d, -2)),
+        "year" | "years" => from_to(&year_shift(d, -4), &year_shift(d, -2)),
+        _ => return None,
+    })
 }
 
 fn week_of(day: i64) -> Span {
@@ -174,11 +383,38 @@ fn year_shift(day: i64, by: i64) -> Span {
 /// module doesn't resolve.
 pub fn resolve(phrase: &str, said: i64) -> Option<Span> {
     let lower = phrase.to_lowercase();
-    let words: Vec<&str> = lower
+    let mut words: Vec<&str> = lower
         .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty() && !matches!(*w, "the" | "of" | "on" | "past" | "just"))
+        .filter(|w| {
+            !w.is_empty()
+                && !matches!(
+                    *w,
+                    "the"
+                        | "of"
+                        | "on"
+                        | "past"
+                        | "just"
+                        | "about"
+                        | "around"
+                        | "roughly"
+                        | "approximately"
+                        | "almost"
+                        | "nearly"
+                        | "some"
+                        | "over"
+                        | "during"
+                        | "by"
+                )
+        })
         .collect();
+    // "in May", "in the summer" (but "in 3 days" keeps its "in").
+    if words.len() >= 2 && words[0] == "in" && number(words[1]).is_none() {
+        words.remove(0);
+    }
     let d = said;
+    if let Some(span) = absolute(&words, d) {
+        return Some(span);
+    }
     let span = match words.as_slice() {
         ["today"]
         | ["tonight"]
@@ -194,7 +430,8 @@ pub fn resolve(phrase: &str, said: i64) -> Option<Span> {
         ["day", "after", "tomorrow"] => Span::Day(d + 2),
 
         ["last", "week"] => week_of(d - 7),
-        ["this", "week"] | ["earlier", "this", "week"] => week_of(d),
+        ["this", "week"] => week_of(d),
+        ["earlier", "this", "week"] => Span::Days(span_start(&week_of(d)), d),
         ["next", "week"] => week_of(d + 7),
         ["last", "weekend"] => weekend_before(d, 1),
         ["this", "weekend"] => {
@@ -206,10 +443,31 @@ pub fn resolve(phrase: &str, said: i64) -> Option<Span> {
             }
         }
         ["last", "month"] => month_shift(d, -1),
-        ["this", "month"] | ["earlier", "this", "month"] => month_shift(d, 0),
+        ["this", "month"] => month_shift(d, 0),
+        ["earlier", "this", "month"] => Span::Days(span_start(&month_shift(d, 0)), d),
         ["next", "month"] => month_shift(d, 1),
         ["last", "year"] => year_shift(d, -1),
-        ["this", "year"] | ["earlier", "this", "year"] => year_shift(d, 0),
+        ["this", "year"] => year_shift(d, 0),
+        ["earlier", "this", "year"] => Span::Days(span_start(&year_shift(d, 0)), d),
+        [s] if season_named(s).is_some() => season_shift(season_named(s)?, d, 0),
+        ["this", s] if season_named(s).is_some() => season_shift(season_named(s)?, d, 0),
+        ["last", s] if season_named(s).is_some() => season_shift(season_named(s)?, d, -1),
+        ["next", s] if season_named(s).is_some() => season_shift(season_named(s)?, d, 1),
+        ["a", "few", unit, "ago"] | ["few" | "several", unit, "ago"]
+            if few_ago(unit, d).is_some() =>
+        {
+            few_ago(unit, d)?
+        }
+        [dir @ ("last" | "this" | "next"), m] if month_named(m).is_some() => {
+            let m = month_named(m)?;
+            let (y, cur) = (civil(d).0, civil(d).1);
+            let y = match *dir {
+                "last" if m >= cur => y - 1,
+                "next" if m <= cur => y + 1,
+                _ => y,
+            };
+            Span::Month(y, m)
+        }
         ["next", "year"] => year_shift(d, 1),
 
         ["last", day] if weekday_named(day).is_some() => {
@@ -362,7 +620,7 @@ mod tests {
         assert_eq!(on(d, "yesterday").unwrap(), "2023-05-07");
         assert_eq!(on(d, "The day before yesterday").unwrap(), "2023-05-06");
         assert_eq!(on(d, "3 days ago").unwrap(), "2023-05-05");
-        assert_eq!(on(d, "a few days ago"), None);
+        assert_eq!(on(d, "a few days ago").unwrap(), "2023-05-03 to 2023-05-06");
         assert_eq!(on(d, "last Saturday").unwrap(), "2023-05-06");
         assert_eq!(on(d, "last Monday").unwrap(), "2023-05-01");
         assert_eq!(on(d, "next Monday").unwrap(), "2023-05-15");
@@ -372,30 +630,130 @@ mod tests {
         assert_eq!(on("2023-01-15", "last month").unwrap(), "2022-12");
         assert_eq!(on(d, "a couple of months ago").unwrap(), "2023-03");
         assert_eq!(on(d, "last year").unwrap(), "2022");
-        assert_eq!(on(d, "last summer"), None);
+        assert_eq!(on(d, "last summer").unwrap(), "2022-06-01 to 2022-08-31");
+    }
+
+    #[test]
+    fn abbreviations_hedges_and_vague_counts() {
+        let d = "2023-05-10"; // a Wednesday
+        assert_eq!(on(d, "last Fri").unwrap(), "2023-05-05");
+        assert_eq!(on(d, "last Tues").unwrap(), "2023-05-09");
+        assert_eq!(on(d, "about five years ago").unwrap(), "2018");
+        assert_eq!(
+            on(d, "around two weeks ago").unwrap(),
+            "2023-04-24 to 2023-04-30"
+        );
+        assert_eq!(on(d, "a few days ago").unwrap(), "2023-05-05 to 2023-05-08");
+        assert_eq!(
+            on(d, "a few weeks ago").unwrap(),
+            "2023-04-10 to 2023-04-30"
+        );
+        assert_eq!(
+            on(d, "several months ago").unwrap(),
+            "2023-01-01 to 2023-03-31"
+        );
+        assert_eq!(
+            on(d, "a couple of weeks ago").unwrap(),
+            "2023-04-24 to 2023-04-30"
+        );
+        assert_eq!(on(d, "recently"), None);
+        // A bare weekday could be either way: left unresolved.
+        assert_eq!(on(d, "on Saturday"), None);
+    }
+
+    #[test]
+    fn this_week_and_earlier_this_week() {
+        // Wednesday 2023-08-23.
+        let d = "2023-08-23";
+        assert_eq!(on(d, "this week").unwrap(), "2023-08-21 to 2023-08-27");
+        assert_eq!(
+            on(d, "earlier this week").unwrap(),
+            "2023-08-21 to 2023-08-23"
+        );
+        assert_eq!(
+            on(d, "earlier this month").unwrap(),
+            "2023-08-01 to 2023-08-23"
+        );
+    }
+
+    #[test]
+    fn seasons() {
+        assert_eq!(
+            on("2023-07-10", "this summer").unwrap(),
+            "2023-06-01 to 2023-08-31"
+        );
+        assert_eq!(
+            on("2023-07-10", "last summer").unwrap(),
+            "2022-06-01 to 2022-08-31"
+        );
+        assert_eq!(
+            on("2023-09-10", "last summer").unwrap(),
+            "2023-06-01 to 2023-08-31"
+        );
+        assert_eq!(
+            on("2023-07-10", "next summer").unwrap(),
+            "2024-06-01 to 2024-08-31"
+        );
+        assert_eq!(
+            on("2023-03-10", "this summer").unwrap(),
+            "2023-06-01 to 2023-08-31"
+        );
+        assert_eq!(
+            on("2024-01-10", "this winter").unwrap(),
+            "2023-12-01 to 2024-02-29"
+        );
+        assert_eq!(
+            on("2023-07-10", "in the summer").unwrap(),
+            "2023-06-01 to 2023-08-31"
+        );
+        assert_eq!(
+            on("2023-07-10", "summer 2021").unwrap(),
+            "2021-06-01 to 2021-08-31"
+        );
+    }
+
+    #[test]
+    fn absolute_dates() {
+        let d = "2026-03-02";
+        assert_eq!(on(d, "2020").unwrap(), "2020");
+        assert_eq!(on(d, "in 2020").unwrap(), "2020");
+        assert_eq!(on(d, "in May").unwrap(), "2026-05");
+        assert_eq!(on(d, "May 2023").unwrap(), "2023-05");
+        assert_eq!(on(d, "May 24").unwrap(), "2026-05-24");
+        assert_eq!(on(d, "June 14th").unwrap(), "2026-06-14");
+        assert_eq!(on(d, "24 May 2023").unwrap(), "2023-05-24");
+        assert_eq!(
+            on(d, "the end of March").unwrap(),
+            "2026-03-21 to 2026-03-31"
+        );
+        assert_eq!(
+            on(d, "early April 2025").unwrap(),
+            "2025-04-01 to 2025-04-10"
+        );
+        assert_eq!(on(d, "last May").unwrap(), "2025-05");
+        assert_eq!(on(d, "next February").unwrap(), "2027-02");
+        assert_eq!(on(d, "February 30"), None);
+        assert_eq!(on(d, "in 3 days").unwrap(), "2026-03-05");
     }
 
     #[test]
     fn anchoring_keeps_the_phrase_and_the_date() {
         let (fact, rec) = anchor_fact(
-            "Melanie went camping two weekends ago.",
+            "Ana went hiking two weekends ago.",
             "two weekends ago",
             "2023-07-17T10:00:00",
         );
         assert_eq!(
             fact,
-            "Melanie went camping two weekends ago (\"two weekends ago\", said 2023-07-17 = \
+            "Ana went hiking two weekends ago (\"two weekends ago\", said 2023-07-17 = \
              2023-07-08 to 2023-07-09)."
         );
         let rec = rec.unwrap();
         assert_eq!(rec["from"], "2023-07-08");
         assert_eq!(rec["to"], "2023-07-09");
 
-        let (fact, rec) = anchor_fact("Ana moved last summer", "last summer", "2023-07-17");
-        assert_eq!(
-            fact,
-            "Ana moved last summer (\"last summer\", said 2023-07-17)."
-        );
+        let (fact, rec) = anchor_fact("Ana moved recently", "recently", "2023-07-17");
+        assert_eq!(fact, "Ana moved recently (\"recently\", said 2023-07-17).");
         assert!(rec.unwrap().get("from").is_none());
 
         assert_eq!(

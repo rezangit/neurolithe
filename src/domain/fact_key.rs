@@ -8,6 +8,12 @@
 //! payload under [`QUESTIONS_KEY`], indexed by the keyword leg (their own
 //! column of `fts_nodes`) and embedded with the fact by the vector leg
 //! ([`search_text`]). Recall still returns the fact text only.
+//!
+//! The date annotation code adds to a fact with a time expression (`…
+//! ("two weekends ago", said 2023-07-17 = 2023-07-08 to 2023-07-09).`, see
+//! `domain::when`) is returned with the fact but not embedded: dates and
+//! the word "said" would pull the vector towards every other dated fact and
+//! away from what the fact is about ([`plain_fact`]).
 
 use serde_json::Value;
 
@@ -82,10 +88,24 @@ pub fn search_text(fact: &str, questions: &[String]) -> String {
     format!("{fact} (Answers: {})", questions.join(" "))
 }
 
-/// [`search_text`] of a node payload.
-pub fn payload_search_text(payload: &Value) -> String {
+/// A payload's fact without the date annotation `domain::when` appended
+/// (the payload's `when.phrase` says where it starts); the fact as stored
+/// when it has none.
+pub fn plain_fact(payload: &Value) -> String {
     let fact = payload.get("fact").and_then(Value::as_str).unwrap_or("");
-    search_text(fact, &questions_of(payload))
+    let phrase = payload
+        .get("when")
+        .and_then(|w| w.get("phrase"))
+        .and_then(Value::as_str);
+    match phrase.and_then(|p| fact.rfind(&format!(" (\"{p}\", said "))) {
+        Some(cut) => format!("{}.", fact[..cut].trim_end_matches('.')),
+        None => fact.to_string(),
+    }
+}
+
+/// [`search_text`] of a node payload, without its date annotation.
+pub fn payload_search_text(payload: &Value) -> String {
+    search_text(&plain_fact(payload), &questions_of(payload))
 }
 
 #[cfg(test)]
@@ -97,16 +117,16 @@ mod tests {
     fn questions_are_cleaned_and_capped() {
         let long = "x".repeat(500);
         let q = clean_questions([
-            "  What are Caroline's summer plans? ",
+            "  What are Ana's summer plans? ",
             "",
-            "what are caroline's summer plans?",
+            "what are ana's summer plans?",
             long.as_str(),
             "a",
             "b",
             "c",
         ]);
         assert_eq!(q.len(), MAX_QUESTIONS);
-        assert_eq!(q[0], "What are Caroline's summer plans?");
+        assert_eq!(q[0], "What are Ana's summer plans?");
         assert_eq!(q[1].chars().count(), MAX_QUESTION_CHARS);
         assert_eq!(q[2..], ["a", "b"]);
     }
@@ -130,6 +150,23 @@ mod tests {
             payload_search_text(&json!({"fact": "Old fact"})),
             "Old fact"
         );
+    }
+
+    #[test]
+    fn the_date_annotation_is_not_embedded() {
+        let payload = json!({
+            "fact": "Ana went hiking two weekends ago (\"two weekends ago\", said 2023-07-17 = 2023-07-08 to 2023-07-09).",
+            "when": {"phrase": "two weekends ago", "said": "2023-07-17"},
+            "questions": ["Where did Ana hike?"]
+        });
+        assert_eq!(plain_fact(&payload), "Ana went hiking two weekends ago.");
+        assert_eq!(
+            payload_search_text(&payload),
+            "Ana went hiking two weekends ago. (Answers: Where did Ana hike?)"
+        );
+        // No `when`: the text is the key, brackets and all.
+        let plain = json!({"fact": "Ana (a painter) paints."});
+        assert_eq!(plain_fact(&plain), "Ana (a painter) paints.");
     }
 
     #[test]

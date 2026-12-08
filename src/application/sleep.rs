@@ -39,8 +39,9 @@ fn cap_extraction(facts: &mut Vec<ExtractedFact>, episode_id: Option<i64>) {
 }
 
 /// The payload of an extracted fact said at `said_at`, and the text it is
-/// embedded by. A relative time expression is anchored in the fact text (see
-/// [`crate::domain::when`]); the fact's questions are kept apart from its
+/// embedded by. A time expression is anchored in the fact text (see
+/// [`crate::domain::when`]), but the embedded text is the fact as extracted,
+/// without the annotation; the fact's questions are kept apart from its
 /// text, searchable but never returned (see [`crate::domain::fact_key`]).
 fn fact_payload(fact: &ExtractedFact, said_at: &str) -> (serde_json::Value, String) {
     let (text, when) = match fact.when.as_deref() {
@@ -48,7 +49,7 @@ fn fact_payload(fact: &ExtractedFact, said_at: &str) -> (serde_json::Value, Stri
         None => (fact.fact.clone(), None),
     };
     let questions = fact_key::clean_questions(&fact.questions);
-    let key = fact_key::search_text(&text, &questions);
+    let key = fact_key::search_text(fact.fact.trim(), &questions);
     let mut payload = serde_json::json!({ "fact": text, "tags": fact.tags });
     if !questions.is_empty() {
         payload[fact_key::QUESTIONS_KEY] = serde_json::json!(questions);
@@ -272,13 +273,14 @@ mod tests {
     }
 
     /// The questions go in the payload and the embedded text, not the fact;
-    /// a relative time is anchored in the fact by code.
+    /// a time expression is anchored in the fact by code, and left out of the
+    /// embedded text.
     #[test]
     fn fact_payload_keys_and_anchors() {
         let (payload, key) = fact_payload(
             &extracted(
-                "Melanie went camping two weekends ago.",
-                &["Where did Melanie go camping?", " "],
+                "Ana went hiking two weekends ago.",
+                &["Where did Ana go hiking?", " "],
                 Some("two weekends ago"),
             ),
             "2023-07-17",
@@ -290,13 +292,15 @@ mod tests {
         );
         assert_eq!(
             payload["questions"],
-            serde_json::json!(["Where did Melanie go camping?"])
+            serde_json::json!(["Where did Ana go hiking?"])
         );
         assert_eq!(payload["when"]["from"], "2023-07-08");
+        // The annotation is returned, not embedded (A3).
         assert_eq!(
             key,
-            format!("{fact} (Answers: Where did Melanie go camping?)")
+            "Ana went hiking two weekends ago. (Answers: Where did Ana go hiking?)"
         );
+        assert_eq!(fact_key::payload_search_text(&payload), key);
 
         let (payload, key) = fact_payload(&extracted("Ana paints.", &[], None), "2023-07-17");
         assert_eq!(
