@@ -551,7 +551,8 @@ mod tests {
     async fn the_labelled_set_runs_and_scores() {
         let report = run_set(vec![("default".into(), RecallOptions::default())]).await;
         assert!(report.facts > 50, "{}", report.render(true));
-        assert_eq!(report.extraction_calls, report.turns);
+        // One extraction per turn, plus the one description of a new layer.
+        assert!(report.extraction_calls <= report.turns + 1);
         let (_, cov, _) = &report.modes[0];
         let at10 = cov.iter().find(|c| c.k == 10).unwrap();
         assert!(at10.evidence_total > 40);

@@ -182,7 +182,7 @@ async fn embed_stm(
         conn,
         "SELECT id, payload FROM nodes
          WHERE status = 'active'
-           AND COALESCE(json_extract(payload, '$.kind'), '') != 'subject'
+           AND COALESCE(json_extract(payload, '$.kind'), '') NOT IN ('subject', 'entity', 'period')
          ORDER BY id",
     )?
     .into_iter()

@@ -298,7 +298,7 @@ mod stem_tests {
     fn content_terms_drop_stop_words_and_fragments() {
         assert_eq!(
             content_terms("Ana's family went to the beaches"),
-            ["caroline", "family", "went", "beache"]
+            ["ana", "family", "went", "beache"]
         );
     }
 }

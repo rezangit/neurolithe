@@ -1,7 +1,6 @@
 use crate::domain::cognition::conflict_resolver::{AdaptationResult, ConflictResolver};
 use crate::domain::decay::DecayEngine;
 use crate::domain::fact_key;
-use crate::domain::models::ENTITY_KIND;
 use crate::domain::ports::{
     ChatModel, Embedder, ExtractedFact, LLM_NOT_CONFIGURED, MemoryRepository,
 };
@@ -196,54 +195,36 @@ impl SleepWorker {
                 }
             };
 
-            // Create edges for any extracted relationships
+            // Link the fact to what it mentions and when it happened: the
+            // shared nodes of the fact graph (see `domain::graph`). An entity
+            // is found by its key, not embedded.
             for rel in &fact.relationships {
-                let target_embedding = self.embedder.embed_text(&rel.target_entity).await?;
-                // An entity is a graph anchor, not a fact: `kind` keeps it out
-                // of recall hits and out of merges with facts.
-                let target_payload = serde_json::json!({
-                    "fact": rel.target_entity,
-                    "tags": [ENTITY_KIND],
-                    "kind": ENTITY_KIND
-                });
-
-                // Also resolve target entities through conflict resolution
-                let target_node_id = match self.conflict_resolver.resolve(
-                    &self.memory_repo,
-                    &target_embedding,
+                self.memory_repo.link_entity(
                     &episode.tenant_id,
-                    &target_payload,
-                )? {
-                    AdaptationResult::Assimilated(id)
-                    | AdaptationResult::AccommodatedModify(id) => id,
-                    AdaptationResult::AccommodateCreate => {
-                        let target_node = crate::domain::models::MemoryNode {
-                            id: None,
-                            tenant_id: episode.tenant_id.clone(),
-                            source_episode_id: episode.id,
-                            payload: target_payload,
-                            status: "active".into(),
-                            ccl: fact.ccl.clone(),
-                            is_explicit: false,
-                            support_count: 1,
-                            relevance_score: 1.0,
-                            context_key: None,
-                        };
-                        self.memory_repo
-                            .store_node(&target_node, &target_embedding)?
-                    }
-                };
-
-                let edge = crate::domain::models::Edge {
-                    source_id: source_node_id,
-                    target_id: target_node_id,
-                    relation: rel.relation.clone(),
-                    ccl: fact.ccl.clone(),
-                    valid_from: rel.valid_from.clone(),
-                    valid_until: rel.valid_until.clone(),
-                    weight: 1.0,
-                };
-                self.memory_repo.store_edge(&edge)?;
+                    source_node_id,
+                    &crate::domain::ports::EntityLink {
+                        name: rel.target_entity.clone(),
+                        entity_type: crate::domain::graph::entity_type(rel.entity_type.as_deref()),
+                        relation: rel.relation.clone(),
+                        ccl: fact.ccl.clone(),
+                        valid_from: rel.valid_from.clone(),
+                        valid_until: rel.valid_until.clone(),
+                    },
+                )?;
+            }
+            if let Some(when) = payload.get("when")
+                && let (Some(from), Some(to)) = (
+                    when.get("from").and_then(|v| v.as_str()),
+                    when.get("to").and_then(|v| v.as_str()),
+                )
+            {
+                self.memory_repo.link_period(
+                    &episode.tenant_id,
+                    source_node_id,
+                    from,
+                    to,
+                    &fact.ccl,
+                )?;
             }
         }
 
@@ -401,9 +382,7 @@ mod tests {
 
         worker.process_episode(&episode).await.unwrap();
 
-        assert_eq!(
-            llm.embeds.load(Ordering::SeqCst),
-            MAX_FACTS_PER_EXTRACTION + MAX_RELATIONSHIPS_PER_EXTRACTION
-        );
+        // One embedding per fact; entities are linked by key, not embedded.
+        assert_eq!(llm.embeds.load(Ordering::SeqCst), MAX_FACTS_PER_EXTRACTION);
     }
 }

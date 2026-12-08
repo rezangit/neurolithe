@@ -4,6 +4,7 @@
 
 use super::graph::boost_relevance;
 use super::vector_index::knn_k;
+use crate::domain::graph::PERIOD_KIND;
 use crate::domain::models::{
     ENTITY_KIND, MemoryConnection, MemoryNode, MemoryResult, RecallOptions, SOURCE_DIALOGUE,
     TenantId, TimeFilter,
@@ -56,13 +57,13 @@ fn payload_str(payload: &serde_json::Value, key: &str) -> Option<String> {
         .map(|s| s.to_string())
 }
 
-/// SQL condition (on alias `a`) that a node is not an entity (see
-/// [`ENTITY_KIND`]). Guarded by `json_valid`, so a malformed legacy payload
-/// can't fail a search.
+/// SQL condition (on alias `a`) that a node is not a graph node: an entity
+/// (see [`ENTITY_KIND`]) or a period (`domain::graph::PERIOD_KIND`). Guarded
+/// by `json_valid`, so a malformed legacy payload can't fail a search.
 fn not_entity(a: &str) -> String {
     format!(
-        "(CASE WHEN json_valid({a}.payload) THEN json_extract({a}.payload, '$.kind') END) \
-         IS NOT '{ENTITY_KIND}'"
+        "IFNULL((CASE WHEN json_valid({a}.payload) THEN json_extract({a}.payload, '$.kind') END), '') \
+         NOT IN ('{ENTITY_KIND}', '{PERIOD_KIND}')"
     )
 }
 
@@ -206,10 +207,46 @@ pub(super) fn fused_hits_sql_for(target: Target, legs: Legs) -> String {
     } else {
         "keyword_leg AS (SELECT NULL AS node_id, NULL AS leg_rank WHERE 0)".to_string()
     };
+    let graph_leg = if legs.graph {
+        let cut = if legs.cutoff {
+            format!(" AND {} <= :max_d", distance_sql(target, "h.node_id"))
+        } else {
+            String::new()
+        };
+        format!(
+            "graph_seeds AS (
+                SELECT CAST(json_extract(value, '$[0]') AS INTEGER) AS sid,
+                       json_extract(value, '$[1]') AS sw
+                FROM json_each(:graph_seeds)
+            ),
+            graph_links AS (
+                SELECT DISTINCT e.source_id AS node_id, s.sid, s.sw
+                FROM graph_seeds s JOIN edges e ON e.target_id = s.sid
+                WHERE (:ccl IS NULL OR e.ccl IN (SELECT value FROM json_each(:ccl)))
+            ),
+            graph_hits AS MATERIALIZED (
+                SELECT node_id, SUM(sw) AS gscore FROM graph_links GROUP BY node_id
+            ),
+            graph_leg AS (
+                SELECT h.node_id, h.gscore,
+                       ROW_NUMBER() OVER (
+                           ORDER BY h.gscore DESC, {dist} NULLS LAST, h.node_id
+                       ) AS leg_rank
+                FROM graph_hits h CROSS JOIN {rows} rn ON rn.id = h.node_id
+                WHERE {visible}{cut}
+                ORDER BY leg_rank LIMIT :leg_k
+            )",
+            dist = distance_sql(target, "h.node_id"),
+        )
+    } else {
+        "graph_leg AS (SELECT NULL AS node_id, NULL AS gscore, NULL AS leg_rank WHERE 0)"
+            .to_string()
+    };
     format!(
         "
             WITH {vector_leg},
             {keyword_leg},
+            {graph_leg},
             fused AS (
                 SELECT node_id, SUM(score) AS fused_score,
                        MIN(vector_rank) AS vector_rank, MIN(keyword_rank) AS keyword_rank,
@@ -222,6 +259,10 @@ pub(super) fn fused_hits_sql_for(target: Target, legs: Legs) -> String {
                     SELECT node_id, :w_kw / (:rrf_k + leg_rank) AS score,
                            NULL AS vector_rank, leg_rank AS keyword_rank, NULL AS distance
                     FROM keyword_leg
+                    UNION ALL
+                    SELECT node_id, :w_graph * MIN(gscore, 1.0) / (:rrf_k + leg_rank) AS score,
+                           NULL AS vector_rank, NULL AS keyword_rank, NULL AS distance
+                    FROM graph_leg
                 )
                 GROUP BY node_id
                 ORDER BY fused_score DESC, vector_rank NULLS LAST, keyword_rank NULLS LAST, node_id
@@ -243,17 +284,20 @@ pub(super) struct Legs {
     pub(super) cutoff: bool,
     /// Report each hit's vector distance (keyword-only hits included).
     pub(super) distance: bool,
+    /// Run the graph leg over `:graph_seeds` (see [`super::graph_leg`]).
+    pub(super) graph: bool,
 }
 
 impl Legs {
     /// Whether the SQL reads `:embedding`.
     fn needs_embedding(&self) -> bool {
-        self.vector || self.cutoff || self.distance
+        self.vector || self.cutoff || self.distance || self.graph
     }
 }
 
 /// The parameters of [`fused_hits_sql`] for one search, owned so a caller
 /// can add its own and bind them all by name.
+#[derive(Clone)]
 struct FusedParams {
     legs: Legs,
     embedding: Vec<u8>,
@@ -269,6 +313,9 @@ struct FusedParams {
     w_vec: f64,
     w_kw: f64,
     max_d: Option<f64>,
+    /// `[[node id, weight], …]` as JSON, when the graph leg runs.
+    graph_seeds: String,
+    w_graph: f64,
 }
 
 impl FusedParams {
@@ -292,6 +339,7 @@ impl FusedParams {
                 keyword: fts.is_some(),
                 cutoff: opts.max_distance.is_some(),
                 distance: opts.reports_distance(ranking),
+                graph: false,
             },
             embedding: as_blob(query_embedding).to_vec(),
             fts,
@@ -306,7 +354,26 @@ impl FusedParams {
             w_vec: ranking.vector_weight,
             w_kw: ranking.keyword_weight,
             max_d: opts.max_distance,
+            graph_seeds: String::from("[]"),
+            w_graph: 0.0,
         }
+    }
+
+    /// Run the graph leg from `seeds` at weight `w` (nothing to do without
+    /// seeds or weight).
+    fn with_graph(&mut self, seeds: &[(i64, f64)], w: f64) {
+        if seeds.is_empty() || w <= 0.0 {
+            return;
+        }
+        self.legs.graph = true;
+        self.w_graph = w;
+        self.graph_seeds = serde_json::to_string(
+            &seeds
+                .iter()
+                .map(|(id, sw)| serde_json::json!([id, sw]))
+                .collect::<Vec<_>>(),
+        )
+        .unwrap_or_else(|_| "[]".into());
     }
 
     /// Whether there is anything to rank (at least one leg runs).
@@ -339,6 +406,10 @@ impl FusedParams {
         }
         if self.legs.cutoff {
             out.push((":max_d", &self.max_d));
+        }
+        out.push((":w_graph", &self.w_graph));
+        if self.legs.graph {
+            out.push((":graph_seeds", &self.graph_seeds));
         }
         out
     }
@@ -454,6 +525,17 @@ pub(super) fn graph_query_sql(legs: Legs) -> String {
     )
 }
 
+/// The graph leg's weight for one recall: off when the call says so, the
+/// configured weight by default, and (the call asking for it while the
+/// configuration has it off) the default weight.
+fn graph_weight(ranking: &Ranking, opts: &RecallOptions) -> f64 {
+    match opts.graph {
+        Some(false) => 0.0,
+        Some(true) if ranking.graph_weight <= 0.0 => crate::domain::tuning::DEFAULT_GRAPH_WEIGHT,
+        _ => ranking.graph_weight,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn query_with_graph(
     conn: &Connection,
@@ -469,7 +551,7 @@ pub(super) fn query_with_graph(
     let ccl_json = serde_json::to_string(ccl_filter)?;
     // The keyword leg runs only when the query yields safe FTS terms (see
     // `fts_match_query`); otherwise vector recall carries the search alone.
-    let p = FusedParams::new(
+    let mut p = FusedParams::new(
         ranking,
         query_text,
         query_embedding,
@@ -481,6 +563,23 @@ pub(super) fn query_with_graph(
     );
     if !p.any_leg() {
         return Ok(Vec::new());
+    }
+    let w_graph = graph_weight(ranking, opts);
+    if w_graph > 0.0 {
+        let hits = if ranking.graph_seed_hits > 0 {
+            let mut first = p.clone();
+            first.limit = ranking.graph_seed_hits as i64;
+            let mut stmt = conn.prepare(&format!(
+                "{} SELECT node_id FROM fused",
+                fused_hits_sql(first.legs)
+            ))?;
+            stmt.query_map(first.bindings().as_slice(), |r| r.get::<_, i64>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        } else {
+            Vec::new()
+        };
+        let seeds = super::graph_leg::graph_seeds(conn, tenant_id, query_text, &hits)?;
+        p.with_graph(&seeds, w_graph);
     }
     let mut stmt = conn.prepare(&graph_query_sql(p.legs))?;
 

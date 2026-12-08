@@ -4,6 +4,20 @@ use crate::domain::models::{
 use anyhow::Result;
 use std::sync::Arc;
 
+/// A fact's link to an entity it mentions (see `domain::graph`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct EntityLink {
+    /// The entity's name as written.
+    pub name: String,
+    /// One of `domain::graph::ENTITY_TYPES`.
+    pub entity_type: &'static str,
+    /// How the fact involves it ("works at"); empty reads as "mentions".
+    pub relation: String,
+    pub ccl: String,
+    pub valid_from: Option<String>,
+    pub valid_until: Option<String>,
+}
+
 pub trait MemoryRepository {
     /// Store a CCL definition in the registry
     fn store_ccl_definition(&self, definition: &crate::domain::models::CclDefinition)
@@ -42,6 +56,22 @@ pub trait MemoryRepository {
 
     /// The graph's size for a tenant: (entity and period nodes, edges).
     fn graph_stats(&self, tenant_id: &TenantId) -> Result<(usize, usize)>;
+
+    /// Link a fact to an entity: the entity node with the same key (see
+    /// `domain::graph::entity_key`), created when new; one edge per
+    /// (fact, entity, relation).
+    fn link_entity(&self, tenant_id: &TenantId, fact_id: i64, link: &EntityLink) -> Result<()>;
+
+    /// Link a fact to the periods (months, or years for a long range) its
+    /// date range `from`..`to` (`YYYY-MM-DD`) falls in.
+    fn link_period(
+        &self,
+        tenant_id: &TenantId,
+        fact_id: i64,
+        from: &str,
+        to: &str,
+        ccl: &str,
+    ) -> Result<()>;
 
     /// Active plain facts with no questions yet (see `domain::fact_key`),
     /// oldest first: what `neurolithe enrich` backfills. Entities, turns,

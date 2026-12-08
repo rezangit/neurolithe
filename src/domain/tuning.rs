@@ -60,7 +60,20 @@ pub struct Ranking {
     /// query about something never said can come back empty. `None` = off
     /// (the nearest hits are always returned).
     pub max_distance: Option<f64>,
+    /// Weight of the graph leg (see `domain::graph`): facts linked to the
+    /// entities and periods the query mentions, ranked by how specific the
+    /// shared nodes are. A graph-only hit at rank 1 scores at most
+    /// `graph_weight / (rrf_k + 1)`, below a hit both other legs rank first,
+    /// so one wrong link can't put a fact on top. 0 = off.
+    pub graph_weight: f64,
+    /// Also follow the entities of this many top direct hits, at half weight.
+    pub graph_seed_hits: usize,
 }
+
+/// Default graph-leg weight.
+pub const DEFAULT_GRAPH_WEIGHT: f64 = 0.5;
+/// Largest accepted `graph_seed_hits`.
+pub const MAX_GRAPH_SEED_HITS: usize = 20;
 
 /// Default RRF damping constant. The RRF paper's 60 barely separates rank 1
 /// from rank 40 at our leg depths; a small constant ranked better on every
@@ -97,6 +110,8 @@ impl Default for Ranking {
             dialogue_k: DEFAULT_DIALOGUE_K,
             passage_chars: DEFAULT_PASSAGE_CHARS,
             max_distance: None,
+            graph_weight: DEFAULT_GRAPH_WEIGHT,
+            graph_seed_hits: 0,
         }
     }
 }
@@ -115,6 +130,7 @@ impl Ranking {
         for (name, w) in [
             ("vector_weight", self.vector_weight),
             ("keyword_weight", self.keyword_weight),
+            ("graph_weight", self.graph_weight),
         ] {
             if !(w.is_finite() && w >= 0.0) {
                 problems.push(format!("{name} must be a finite number >= 0 (got {w})"));
@@ -139,6 +155,12 @@ impl Ranking {
             problems.push(format!(
                 "passage_chars must be from 0 to {MAX_PASSAGE_CHARS} (got {})",
                 self.passage_chars
+            ));
+        }
+        if self.graph_seed_hits > MAX_GRAPH_SEED_HITS {
+            problems.push(format!(
+                "graph_seed_hits must be from 0 to {MAX_GRAPH_SEED_HITS} (got {})",
+                self.graph_seed_hits
             ));
         }
         if let Some(d) = self.max_distance

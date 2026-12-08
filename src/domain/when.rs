@@ -85,6 +85,11 @@ fn parse_day(s: &str) -> Option<i64> {
     (civil(days) == (y, m, d)).then_some(days)
 }
 
+/// The day number (days since 1970-01-01) of a `YYYY-MM-DD…` date.
+pub fn day_number(date: &str) -> Option<i64> {
+    parse_day(date)
+}
+
 /// What a resolved expression means.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Span {
