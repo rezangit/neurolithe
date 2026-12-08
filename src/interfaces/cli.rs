@@ -105,6 +105,9 @@ pub enum Command {
         /// List what each variant missed at the largest k
         #[arg(long)]
         verbose: bool,
+        /// Also list every turn with the facts stored from it
+        #[arg(long)]
+        facts: bool,
     },
     /// Print the MCP tool reference: Markdown (the docs page) or the
     /// `tools/list` JSON. Reads no config.
@@ -240,6 +243,7 @@ pub fn main_entry() -> Result<i32> {
             hash_embeddings,
             k,
             verbose,
+            facts,
         }) => {
             let config = load_config(&opts)?;
             run_local(eval_command(
@@ -249,6 +253,7 @@ pub fn main_entry() -> Result<i32> {
                 hash_embeddings,
                 k,
                 verbose,
+                facts,
                 &mut std::io::stdout(),
             ))?;
             Ok(0)
@@ -663,6 +668,7 @@ pub async fn eval_command(
     hash_embeddings: bool,
     ks: Vec<usize>,
     verbose: bool,
+    facts: bool,
     out: &mut dyn Write,
 ) -> Result<()> {
     use crate::application::eval::{EvalConfig, EvalSet, HashEmbedder, run_eval};
@@ -725,6 +731,9 @@ pub async fn eval_command(
     )?;
     let report = run_eval(&set, embedder, identity.dim, chat, &cfg).await?;
     write!(out, "{}", report.render(verbose))?;
+    if facts {
+        write!(out, "\n{}", report.render_facts())?;
+    }
     Ok(())
 }
 

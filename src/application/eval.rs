@@ -287,6 +287,9 @@ pub struct EvalReport {
     pub facts: usize,
     /// Turns no stored fact was taken from.
     pub turns_without_facts: usize,
+    /// Each turn (`conversation/turn`) with the facts stored from it, in
+    /// ingest order; a turn with none has an empty list.
+    pub facts_by_turn: Vec<(String, Vec<String>)>,
     pub extraction_calls: usize,
     pub embedding_calls: usize,
     pub entities: usize,
@@ -337,6 +340,7 @@ pub async fn run_eval(
 
     // Ingest, remembering which turn each episode is.
     let mut turn_of: HashMap<i64, String> = HashMap::new();
+    let mut turn_order: Vec<String> = Vec::new();
     let mut turns = 0;
     for c in &set.conversations {
         let session = SessionId(c.id.clone());
@@ -359,6 +363,7 @@ pub async fn run_eval(
                 .await
                 .with_context(|| format!("ingesting turn {}/{}", c.id, t.id))?;
             turn_of.insert(id, format!("{}/{}", c.id, t.id));
+            turn_order.push(format!("{}/{}", c.id, t.id));
             turns += 1;
         }
     }
@@ -376,6 +381,17 @@ pub async fn run_eval(
             turns_with_facts.insert(turn.clone());
         }
     }
+    let facts_by_turn = turn_order
+        .iter()
+        .map(|t| {
+            let facts = sources
+                .iter()
+                .filter(|(_, ep)| ep.and_then(|e| turn_of.get(&e)) == Some(t))
+                .map(|(f, _)| f.clone())
+                .collect();
+            (t.clone(), facts)
+        })
+        .collect();
     let stats = repo.graph_stats(&tenant)?;
     let (questions_per_fact, shared_questions) = question_stats(&repo.export_tenant(&tenant)?);
 
@@ -446,6 +462,7 @@ pub async fn run_eval(
         turns,
         facts: sources.len(),
         turns_without_facts: turns - turns_with_facts.len(),
+        facts_by_turn,
         extraction_calls,
         embedding_calls,
         entities: stats.0,
@@ -484,6 +501,18 @@ fn question_stats(export: &str) -> (f64, usize) {
 
 impl EvalReport {
     /// The report as plain text.
+    /// Every turn and the facts stored from it, one block per turn.
+    pub fn render_facts(&self) -> String {
+        let mut out = String::new();
+        for (turn, facts) in &self.facts_by_turn {
+            out.push_str(&format!("{turn}: {} fact(s)\n", facts.len()));
+            for f in facts {
+                out.push_str(&format!("    {f}\n"));
+            }
+        }
+        out
+    }
+
     pub fn render(&self, verbose: bool) -> String {
         let mut out = format!(
             "Ingest: {} turns, {} facts, {} turns without a fact, {} entity/period nodes, {} \
