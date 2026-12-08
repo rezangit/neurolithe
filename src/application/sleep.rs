@@ -1,5 +1,6 @@
 use crate::domain::cognition::conflict_resolver::{AdaptationResult, ConflictResolver};
 use crate::domain::decay::DecayEngine;
+use crate::domain::fact_key;
 use crate::domain::models::ENTITY_KIND;
 use crate::domain::ports::{
     ChatModel, Embedder, ExtractedFact, LLM_NOT_CONFIGURED, MemoryRepository,
@@ -35,6 +36,27 @@ fn cap_extraction(facts: &mut Vec<ExtractedFact>, episode_id: Option<i64>) {
             "extraction capped for episode {episode_id:?}: dropped {dropped_facts} fact(s), {dropped_rels} relationship(s)"
         );
     }
+}
+
+/// The payload of an extracted fact said at `said_at`, and the text it is
+/// embedded by. A relative time expression is anchored in the fact text (see
+/// [`crate::domain::when`]); the fact's questions are kept apart from its
+/// text, searchable but never returned (see [`crate::domain::fact_key`]).
+fn fact_payload(fact: &ExtractedFact, said_at: &str) -> (serde_json::Value, String) {
+    let (text, when) = match fact.when.as_deref() {
+        Some(phrase) => crate::domain::when::anchor_fact(&fact.fact, phrase, said_at),
+        None => (fact.fact.clone(), None),
+    };
+    let questions = fact_key::clean_questions(&fact.questions);
+    let key = fact_key::search_text(&text, &questions);
+    let mut payload = serde_json::json!({ "fact": text, "tags": fact.tags });
+    if !questions.is_empty() {
+        payload[fact_key::QUESTIONS_KEY] = serde_json::json!(questions);
+    }
+    if let Some(when) = when {
+        payload["when"] = when;
+    }
+    (payload, key)
 }
 
 pub struct SleepWorker {
@@ -137,11 +159,8 @@ impl SleepWorker {
                 self.memory_repo.store_ccl_definition(&new_def)?;
                 known_ccl_names.insert(fact.ccl.clone());
             }
-            let embedding = self.embedder.embed_text(&fact.fact).await?;
-            let payload = serde_json::json!({
-                "fact": fact.fact,
-                "tags": fact.tags
-            });
+            let (payload, key) = fact_payload(&fact, &said_at);
+            let embedding = self.embedder.embed_text(&key).await?;
 
             // Tri-Modal Conflict Resolution
             let source_node_id = match self.conflict_resolver.resolve(
@@ -241,6 +260,52 @@ mod tests {
     use crate::infrastructure::schema::init_schema;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    fn extracted(fact: &str, questions: &[&str], when: Option<&str>) -> ExtractedFact {
+        ExtractedFact {
+            fact: fact.into(),
+            ccl: "reality".into(),
+            tags: vec!["plan".into()],
+            relationships: vec![],
+            questions: questions.iter().map(|q| q.to_string()).collect(),
+            when: when.map(str::to_string),
+        }
+    }
+
+    /// The questions go in the payload and the embedded text, not the fact;
+    /// a relative time is anchored in the fact by code.
+    #[test]
+    fn fact_payload_keys_and_anchors() {
+        let (payload, key) = fact_payload(
+            &extracted(
+                "Melanie went camping two weekends ago.",
+                &["Where did Melanie go camping?", " "],
+                Some("two weekends ago"),
+            ),
+            "2023-07-17",
+        );
+        let fact = payload["fact"].as_str().unwrap();
+        assert!(
+            fact.ends_with("(\"two weekends ago\", said 2023-07-17 = 2023-07-08 to 2023-07-09)."),
+            "{fact}"
+        );
+        assert_eq!(
+            payload["questions"],
+            serde_json::json!(["Where did Melanie go camping?"])
+        );
+        assert_eq!(payload["when"]["from"], "2023-07-08");
+        assert_eq!(
+            key,
+            format!("{fact} (Answers: Where did Melanie go camping?)")
+        );
+
+        let (payload, key) = fact_payload(&extracted("Ana paints.", &[], None), "2023-07-17");
+        assert_eq!(
+            payload,
+            serde_json::json!({"fact": "Ana paints.", "tags": ["plan"]})
+        );
+        assert_eq!(key, "Ana paints.");
+    }
+
     /// Extracts 100 facts with 5 relationships each; counts embedding calls.
     struct FloodLlm {
         embeds: AtomicUsize,
@@ -258,6 +323,8 @@ mod tests {
                     fact: format!("fact {i}"),
                     ccl: "reality".into(),
                     tags: vec![],
+                    questions: vec![],
+                    when: None,
                     relationships: (0..5)
                         .map(|j| ExtractedRelationship {
                             target_entity: format!("entity {i}-{j}"),

@@ -32,6 +32,23 @@ pub trait MemoryRepository {
         limit: usize,
     ) -> Result<Vec<Episode>>;
 
+    /// One stored dialogue turn, if it exists.
+    fn get_episode(&self, episode_id: i64) -> Result<Option<Episode>>;
+
+    /// Active plain facts with no questions yet (see `domain::fact_key`),
+    /// oldest first: what `neurolithe enrich` backfills. Entities, turns,
+    /// subjects and document facts are left out.
+    fn facts_without_questions(&self, tenant_id: &TenantId) -> Result<Vec<MemoryNode>>;
+
+    /// Replace a node's payload and vector together, leaving its support and
+    /// relevance as they are (adding search keys is not a use of the fact).
+    fn set_search_key(
+        &self,
+        node_id: i64,
+        payload: &serde_json::Value,
+        embedding: &[f32],
+    ) -> Result<()>;
+
     /// Dialogue turns matching a query (fused vector + keyword search over
     /// the episodes), best first, at most `limit`; each a [`MemoryResult`]
     /// with `source = "dialogue"`.
@@ -275,6 +292,32 @@ pub struct ExtractedFact {
     pub tags: Vec<String>,
     #[serde(default)]
     pub relationships: Vec<ExtractedRelationship>,
+    /// Short questions this fact answers, written with the earlier turns in
+    /// view (so a reply carries the question it replied to). Searchable, not
+    /// returned; see `domain::fact_key`. Missing or `null` = none.
+    #[serde(default, deserialize_with = "null_as_empty")]
+    pub questions: Vec<String>,
+    /// The relative time expression of the fact exactly as said ("two
+    /// weekends ago"), left for code to anchor; see `domain::when`.
+    #[serde(default)]
+    pub when: Option<String>,
+}
+
+/// A missing, `null` or malformed list is an empty one: a bad `questions`
+/// value must not lose the whole extraction.
+fn null_as_empty<'de, D>(d: D) -> std::result::Result<Vec<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(match v {
+        serde_json::Value::Array(items) => items
+            .into_iter()
+            .filter_map(|i| i.as_str().map(str::to_string))
+            .collect(),
+        serde_json::Value::String(s) => vec![s],
+        _ => Vec::new(),
+    })
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -335,6 +378,15 @@ pub trait ChatModel: Send + Sync {
 
     /// Compress/summarize text (old dialogue, a document) into a dense summary.
     async fn compress_context(&self, messages: &str) -> Result<String>;
+
+    /// The questions each numbered fact of `input` answers (see
+    /// `domain::extraction::questions_input`): one list per fact, in order.
+    /// Used by `neurolithe enrich` for facts stored before extraction wrote
+    /// questions; new facts get theirs from [`Self::extract_facts`].
+    async fn fact_questions(&self, input: &str) -> Result<Vec<Vec<String>>> {
+        let _ = input;
+        anyhow::bail!("this chat model cannot write fact questions")
+    }
 }
 
 /// The models a process runs with: always an embedder, optionally a chat

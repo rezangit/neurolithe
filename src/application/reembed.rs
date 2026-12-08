@@ -176,13 +176,25 @@ async fn embed_stm(
     embedder: &dyn Embedder,
     identity: &EmbeddingIdentity,
 ) -> Result<StmVectors> {
+    // A fact is embedded with the questions it answers (domain::fact_key),
+    // as when it was stored.
     let texts = query_texts(
         conn,
-        "SELECT id, COALESCE(json_extract(payload, '$.fact'), '') FROM nodes
+        "SELECT id, payload FROM nodes
          WHERE status = 'active'
            AND COALESCE(json_extract(payload, '$.kind'), '') != 'subject'
          ORDER BY id",
-    )?;
+    )?
+    .into_iter()
+    .map(|(id, payload)| {
+        let text = match serde_json::from_str::<serde_json::Value>(&payload) {
+            Ok(v) => crate::domain::fact_key::payload_search_text(&v),
+            Err(_) => payload,
+        };
+        (id, text)
+    })
+    .filter(|(_, text)| !text.trim().is_empty())
+    .collect();
     let nodes = embed_all(embedder, identity, texts).await?;
     let turns = query_texts(conn, "SELECT id, raw_dialogue FROM episodes ORDER BY id")?;
     let episodes = embed_all(embedder, identity, turns).await?;

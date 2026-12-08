@@ -18,11 +18,18 @@ pub const MAX_QUERY_BYTES: usize = 4 * 1024;
 pub const MAX_ID_BYTES: usize = 256;
 /// Most tags on one fact or document.
 pub const MAX_TAGS: usize = 64;
+/// Most questions `store_memory` accepts for one fact (only the first
+/// [`crate::domain::fact_key::MAX_QUESTIONS`] are kept).
+pub const MAX_QUESTIONS: usize = 16;
 /// Most layers in a `ccl_filter`.
 pub const MAX_CCL_FILTER: usize = 32;
 
-/// Default recall breadth for the query tools when the caller omits `k`.
+/// Default recall breadth of `recall_ltm` when the caller omits `k`.
 pub const DEFAULT_K: usize = 10;
+/// Default breadth of `query_memory`: facts are short (a sentence each), and
+/// a question that combines several of them needs room for all; 30 facts
+/// are about 2,000 characters.
+pub const DEFAULT_STM_K: usize = 30;
 pub const MAX_K: usize = 100;
 pub const MAX_LIST_LIMIT: usize = 500;
 pub const MAX_OFFSET: usize = 1_000_000;

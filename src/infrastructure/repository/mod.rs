@@ -12,9 +12,11 @@
 //! - [`inspect`]: read-only statistics and listings.
 //! - [`registry`]: the CCL layer registry.
 //! - [`commands`]: the processed-command ledger (idempotent bus commands).
+//! - [`enrich`]: the facts still without questions, for `neurolithe enrich`.
 //! - [`vector_index`]: the `vec_nodes` KNN index rules shared by the above.
 
 mod commands;
+mod enrich;
 mod graph;
 mod inspect;
 mod lifecycle;
@@ -162,6 +164,23 @@ impl MemoryRepository for SqliteMemoryRepository {
 
     fn index_episode(&self, episode_id: i64, embedding: &[f32]) -> Result<()> {
         graph::index_episode(&self.conn, episode_id, embedding)
+    }
+
+    fn get_episode(&self, episode_id: i64) -> Result<Option<Episode>> {
+        enrich::get_episode(&self.conn, episode_id)
+    }
+
+    fn facts_without_questions(&self, tenant_id: &TenantId) -> Result<Vec<MemoryNode>> {
+        enrich::facts_without_questions(&self.conn, tenant_id)
+    }
+
+    fn set_search_key(
+        &self,
+        node_id: i64,
+        payload: &serde_json::Value,
+        embedding: &[f32],
+    ) -> Result<()> {
+        enrich::set_search_key(&self.conn, node_id, payload, embedding)
     }
 
     fn recent_episodes(

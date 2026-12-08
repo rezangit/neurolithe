@@ -3,6 +3,53 @@
 All notable changes to NeuroLithe are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.6.0] — 2026-12-08
+
+Facts are findable by the questions they answer. Existing MCP calls keep
+working: the new argument is optional and no result field changed.
+
+### Added
+
+- Fact extraction writes, in the same model call, 2–3 short questions each
+  fact answers, with the earlier turns in view (a reply carries the question
+  it replied to). They are stored in the fact's payload (`questions`),
+  indexed by the keyword leg (a `questions` column of `fts_nodes`) and
+  embedded with the fact (`"<fact> (Answers: <questions>)"`). Recall returns
+  the fact text only.
+- `store_memory` takes optional `questions` (up to 4 kept), indexed the same
+  way.
+- `neurolithe enrich`: gives facts stored before 0.6 their questions. One
+  model call per stored dialogue turn (with its earlier turns), or per 20 facts
+  that have none; support and relevance are left alone. Runs beside a live
+  server; rerun to retry failed calls.
+
+### Changed
+
+- Relative times are no longer turned into dates by the model. The extractor
+  keeps the expression as said and returns it in `when`; code anchors it to
+  the turn's date and resolves the common forms (yesterday, N days/weeks/
+  weekends/months/years ago, last/this/next week/weekend/month/year, last/next
+  <weekday>): "… two weekends ago ("two weekends ago", said 2023-07-17 =
+  2023-07-08 to 2023-07-09)." Others keep the phrase and date only. The
+  payload records `when: {phrase, said, from, to}`.
+- The extractor no longer stores speech acts ("Ana asked Ben about …") as
+  facts; a question goes into the questions of the fact that answers it.
+- `query_memory` defaults to `k = 30` (was 10); its schema advises 50+ for
+  questions that combine several facts. `recall_ltm` keeps 10. The bus
+  (`memory.query`) default is unchanged.
+- A repeated fact (assimilated) picks up the new turn's questions; a refined
+  fact keeps the old fact's questions with the new ones.
+- `neurolithe reembed` embeds each fact with its questions.
+
+### Upgrading
+
+- The STM store migrates automatically on first open, with a backup (schema
+  v5): the fact keyword index is rebuilt with the questions column. The
+  migration logs how many facts have no questions.
+- Old facts are found by their own words until you run `neurolithe enrich`
+  once (needs the chat model). Re-ingesting conversations also works and gives
+  anchored dates and no speech acts, at full extraction cost.
+
 ## [0.5.0] — 2026-12-07
 
 Memory-quality fixes from a LoCoMo benchmark run. Existing MCP calls keep

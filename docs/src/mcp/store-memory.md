@@ -16,3 +16,12 @@ Text: `Memory fact explicitly stored.` On failure, an `isError` result.
 
 The fact is embedded and stored as-is (`is_explicit = true`) in the active
 workspace's STM. Like any STM fact, it decays unless it is read or reinforced.
+
+Optional `questions` (up to 4 are kept) are questions the fact answers. They
+are indexed by keyword and embedded with the fact, so the fact is found by
+questions asked in other words; recall returns the fact text only.
+
+```json
+{"fact_text": "Ana is researching adoption agencies.",
+ "questions": ["What are Ana's plans for the summer?", "Is Ana planning to adopt?"]}
+```
