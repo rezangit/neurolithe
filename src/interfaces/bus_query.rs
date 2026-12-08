@@ -439,6 +439,7 @@ mod tests {
             ],
             distance: 0.12,
             score: None,
+            passage: None,
         };
         let entries = flatten_recall(&r);
         assert_eq!(entries.len(), 2);
@@ -456,6 +457,7 @@ mod tests {
             leaves: vec![],
             distance: 0.3,
             score: None,
+            passage: None,
         };
         let entries = flatten_recall(&r);
         assert_eq!(entries.len(), 1);

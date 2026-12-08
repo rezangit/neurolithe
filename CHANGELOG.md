@@ -3,6 +3,51 @@
 All notable changes to NeuroLithe are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.5.0] — 2026-12-07
+
+Memory-quality fixes from a LoCoMo benchmark run. Existing MCP calls keep
+working: every new argument is optional and every new result field is
+omitted when unused.
+
+### Added
+
+- `push_dialogue` takes an optional `timestamp` (when the turn was said).
+- Dialogue turns are searchable: each pushed turn is indexed by keyword and by
+  meaning, and `query_memory` adds up to `dialogue_k` original turns after the
+  facts (`source: "dialogue"`, `occurred_at`).
+- `query_memory` takes optional `dialogue_k`, `ltm_k` (archive documents to
+  add, `source: "document"`) and `max_distance` (drop hits farther than that;
+  hits then report `distance`). An empty result can now mean "nothing
+  relevant".
+- `recall_ltm` hits carry `passage`: the part of the document's full text that
+  best matches the query.
+- Config: `[retrieval] dialogue_k` (5), `passage_chars` (600), `max_distance`
+  (unset); `[stm] extraction_context_turns` (4), `merge_policy` (`"refine"`).
+
+### Changed
+
+- Fact extraction reads the turn's date and the session's previous turns, and
+  writes self-contained facts with names and absolute dates. It extracts from
+  the new turn only.
+- A new fact close to an existing one replaces it only if it says everything
+  the old one did (`merge_policy = "refine"`); otherwise both are kept.
+  `"replace"` restores the old behaviour.
+- Entity nodes are marked `kind: "entity"`: they are never search hits, never
+  renamed and never merged with facts. They still appear in `connections`.
+- Keyword search stems English words (Porter) in facts, dialogue and documents,
+  and indexes only a fact's text and tags (no JSON keys or ids).
+
+### Upgrading
+
+- Stores migrate automatically on first open, with a backup (STM schema v4,
+  LTM v3): the keyword indexes are rebuilt, legacy entity nodes are marked,
+  old dialogue turns become keyword-searchable.
+- To make old dialogue turns searchable by meaning, run `neurolithe reembed`
+  once (the migration logs this when there are turns). New turns are indexed
+  as they arrive.
+- Facts extracted before 0.5 keep their wording; re-ingesting conversations is
+  only needed to get context-aware, dated facts for them.
+
 ## [0.4.2] — 2026-10-18
 
 ### Fixed

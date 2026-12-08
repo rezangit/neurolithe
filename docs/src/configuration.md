@@ -108,11 +108,45 @@ keyword_weight = 1.05  # weight of the keyword list (>= 0; not both 0)
 leg_k_factor = 4       # each list ranks leg_k_factor × k candidates (1–50)
 fts_stopwords = true   # drop English stop-words from the keyword query
 include_scores = false # add each direct hit's fused `score` to results
+dialogue_k = 5         # original dialogue turns query_memory adds after the facts (0–50)
+passage_chars = 600    # length of a document hit's matching passage (50–8000)
+# max_distance = 1.0   # drop hits farther than this from the query (default: no cutoff)
 ```
 
 A weight of `0` switches that list off. The keyword weight is just above the
 vector weight so that the two lists' first hits don't tie. To get 0.4.0's
 ranking back, set `rrf_k = 60` and `keyword_weight = 1.0`.
+
+Keyword search stems English words (Porter), so "painting" finds "painted".
+For facts it reads only the fact text and its tags, not the JSON around them.
+
+`dialogue_k` and `max_distance` are defaults; `query_memory` can override both
+per call. `max_distance` is an L2 distance between embeddings: with unit-length
+embeddings 0 means identical and about 1.4 means unrelated. It depends on the
+embedding model, so calibrate it on your own data (call `query_memory` with a
+`max_distance` and look at the `distance` each hit reports) before setting it
+here. When it is set, every hit reports its `distance`.
+
+## Learning from dialogue
+
+```toml
+[stm]
+extraction_context_turns = 4  # earlier turns of the session shown to the fact extractor (0–20)
+merge_policy = "refine"       # or "replace"
+```
+
+The fact extractor reads each new turn with the date it was said
+(`push_dialogue`'s `timestamp`, else today) and the session's previous
+`extraction_context_turns` turns, so it can resolve "she", "there" and "last
+Saturday". Facts still come from the new turn only.
+
+`merge_policy` decides what happens when a new fact is close enough to an
+existing one to refine it (see `accommodation_threshold` below). With
+`refine`, the new text replaces the old one only when it says everything the
+old one did (all of the old fact's content words appear in it) or both come
+from the same document; otherwise both are kept. `replace` always overwrites,
+as releases before 0.5 did. Entity nodes (the people, places and things
+facts are linked to) are never renamed and never merged with facts.
 
 ## Distance thresholds
 
@@ -125,7 +159,7 @@ has its own distance scale:
 | `placement_max_distance` | `[ltm]` | A document is filed under its nearest spine concept only within this distance; otherwise it goes to `inbox`. |
 | `placement_min_margin` | `[ltm]` | A document is filed only if its nearest concept is at least this much closer than the second-nearest one; otherwise it goes to `inbox`. `0` (the default for every model) turns the rule off. |
 | `assimilation_threshold` | `[stm]` | A new fact at or below this distance from an existing fact *is* that fact: the existing one is reinforced and keeps its text. |
-| `accommodation_threshold` | `[stm]` | At or below this distance (but beyond assimilation), the new fact *refines* the existing one, which takes the new text. Beyond it, a new fact is created. Must be larger than `assimilation_threshold`. |
+| `accommodation_threshold` | `[stm]` | At or below this distance (but beyond assimilation), the new fact *refines* the existing one, which takes the new text (subject to `merge_policy`, above). Beyond it, a new fact is created. Must be larger than `assimilation_threshold`. |
 
 The root of the tree is never a placement target: a document is filed under a
 real branch or goes to `inbox`.

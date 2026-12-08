@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use super::limits::*;
 use crate::application::ltm_retrieval::RECALL_MAX_K;
+use crate::domain::tuning::MAX_DIALOGUE_K;
 
 /// Which part of the docs a tool belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,7 +86,9 @@ pub const TOOLS: &[ToolDef] = &[
             facts are extracted from it (when a chat LLM is configured), and the optimized context \
             window is returned: {summary, recent_messages, relevant_facts, learning_error?, \
             warnings?}. Extraction problems are reported in the result, not as a failure; don't \
-            retry because of them (the turn is already archived).",
+            retry because of them (the turn is already archived). Pass `timestamp` when the turn \
+            was said at another time than now (e.g. importing a past conversation): relative \
+            dates in it are resolved against that date, and dialogue hits report it.",
         input_schema: push_dialogue_schema,
         hints: ADDITIVE,
         needs_switching: false,
@@ -108,7 +111,12 @@ pub const TOOLS: &[ToolDef] = &[
             context. Hybrid keyword + semantic search; returns facts (best first) with 1-hop \
             connections and temporal bounds, and each direct hit's fused score when the server \
             enables scores. Reading a fact reinforces it (its relevance is restored and its decay \
-            clock restarts). For the permanent document archive, use recall_ltm.",
+            clock restarts). Up to `dialogue_k` original dialogue turns (source \"dialogue\", \
+            with occurred_at) follow the facts, and `ltm_k` archive documents (source \
+            \"document\", with data_id and the matching passage) after those. `max_distance` drops \
+            hits farther than that vector distance from the query, so an empty result means \
+            nothing relevant is stored; each hit then reports its distance. For the permanent \
+            document archive alone, use recall_ltm.",
         input_schema: query_memory_schema,
         // Not read-only: recall reinforces the facts it returns. That write
         // is harmless and repeating it changes nothing further.
@@ -127,7 +135,8 @@ pub const TOOLS: &[ToolDef] = &[
             meaning and by the words of each document's full text, fused into one ranking. \
             Reference-returning: each hit carries the document's dataId, provenance, ancestor \
             concepts and vector distance (and its fused score, when the server enables scores), \
-            so you can fetch the original. The primary tool for finding a document, receipt, \
+            plus, for a document, the passage of its text that best matches the query, so you can \
+            answer from it or fetch the original. The primary tool for finding a document, receipt, \
             letter, or report.",
         input_schema: recall_ltm_schema,
         hints: READ_ONLY,
@@ -392,8 +401,9 @@ fn push_dialogue_schema() -> Value {
     object(
         json!({
             "session_id": { "type": "string", "maxLength": MAX_ID_BYTES, "description": "The conversation's session id." },
-            "new_message": { "type": "string", "maxLength": MAX_MESSAGE_BYTES, "description": "The new dialogue turn." },
-            "ccl": ccl_prop()
+            "new_message": { "type": "string", "maxLength": MAX_MESSAGE_BYTES, "description": "The new dialogue turn. Prefix it with the speaker's name (e.g. 'Ana: ...') when there are several." },
+            "ccl": ccl_prop(),
+            "timestamp": { "type": "string", "maxLength": 40, "description": "When the turn was said (YYYY-MM-DD, optionally with a time). Defaults to now." }
         }),
         &["session_id", "new_message"],
     )
@@ -428,6 +438,23 @@ fn query_memory_schema() -> Value {
                 "items": { "type": "string", "maxLength": MAX_ID_BYTES },
                 "maxItems": MAX_CCL_FILTER,
                 "description": "Cognitive layers to search. Defaults to ['reality']."
+            },
+            "dialogue_k": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": MAX_DIALOGUE_K,
+                "description": "Original dialogue turns to add after the facts. Defaults to the server's [retrieval] dialogue_k (5); 0 = none."
+            },
+            "ltm_k": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": RECALL_MAX_K,
+                "description": "Long-term archive documents to add after the facts and dialogue. Defaults to 0 (none)."
+            },
+            "max_distance": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Drop hits farther than this vector distance from the query (L2; with unit-length embeddings 0 = identical, about 1.4 = unrelated). Defaults to the server's [retrieval] max_distance (none)."
             }
         }),
         &["query"],

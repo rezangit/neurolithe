@@ -3,6 +3,7 @@ pub mod decay;
 pub mod extraction;
 pub mod ltm;
 pub mod models;
+pub mod passage;
 pub mod ports;
 pub mod ranking;
 pub mod thresholds;

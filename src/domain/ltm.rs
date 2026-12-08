@@ -320,6 +320,12 @@ pub trait LtmRepository {
         anyhow::bail!("this LTM repository does not store document bodies")
     }
 
+    /// A document's full text (`None` when it has none, or the repository
+    /// keeps no bodies).
+    fn document_body(&self, _data_id: &str) -> Result<Option<String>> {
+        Ok(None)
+    }
+
     /// Drop a document's full text (forget, W3R-1). A no-op when it has none.
     fn delete_document_body(&self, _data_id: &str) -> Result<()> {
         anyhow::bail!("this LTM repository does not store document bodies")

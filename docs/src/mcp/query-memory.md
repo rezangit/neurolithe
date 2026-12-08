@@ -25,14 +25,57 @@ A JSON array, best match first:
         "valid_from": "2026-01-15", "valid_until": null }
     ],
     "data_id": "only present for facts that came from a document"
+  },
+  {
+    "fact": "Ana: We went to the beach last Saturday.",
+    "ccl": "reality",
+    "last_updated": "2026-12-07 10:00:00",
+    "connections": [],
+    "source": "dialogue",
+    "occurred_at": "2023-05-08T13:56:00"
+  },
+  {
+    "fact": "Plumbing invoice: …replaced the kitchen sink trap on Tuesday…",
+    "ccl": "reality",
+    "last_updated": "2026-12-07 09:00:00",
+    "connections": [],
+    "data_id": "doc_plumb",
+    "distance": 0.71,
+    "source": "document"
   }
 ]
+```
+
+Optional fields:
+
+- `source`: `"dialogue"` for an original dialogue turn, `"document"` for an
+  archive document; absent for an extracted fact.
+- `occurred_at`: when a dialogue turn was said (`push_dialogue`'s
+  `timestamp`).
+- `distance`: vector distance from the query (smaller is closer). Present when
+  a `max_distance` is in force (argument or config) or scores are enabled, and
+  always on document hits.
+- `score`: the fused rank score, when `[retrieval] include_scores` is on.
+
+Example call:
+
+```json
+{"query": "When did Ana go to the beach?", "dialogue_k": 5, "ltm_k": 2,
+ "max_distance": 1.0}
 ```
 
 ## Behavior
 
 - Direct hits are ranked by combined vector and keyword score. Their 1-hop
-  neighbours follow.
+  neighbours follow, filling only slots the direct hits left free.
+- Entity nodes (the people, places and things facts are linked to) are never
+  hits; they appear in their facts' `connections`.
+- Then up to `dialogue_k` original dialogue turns (default
+  `[retrieval] dialogue_k`, 5), then up to `ltm_k` archive documents (default
+  0), each with the passage of its text that best matches the query.
+- `max_distance` (default `[retrieval] max_distance`, none) drops every hit
+  farther than that from the query, so an empty array means nothing relevant
+  is stored.
 - Reading a fact reinforces it: its relevance resets and its decay clock
   restarts.
 - Not read-only, because of that reinforcement (`readOnlyHint: false`,

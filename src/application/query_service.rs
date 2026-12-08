@@ -12,8 +12,11 @@
 
 use crate::application::ltm_retrieval::{LtmRetrieval, RecallResult};
 use crate::application::retrieval::RetrievalService;
-use crate::domain::models::{MemoryResult, REALITY_CCL, TenantId, TimeFilter, WORKING_CCL};
+use crate::domain::models::{
+    MemoryResult, REALITY_CCL, RecallOptions, SOURCE_DOCUMENT, TenantId, TimeFilter, WORKING_CCL,
+};
 use crate::domain::ports::Embedder;
+use crate::domain::tuning::Ranking;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -59,6 +62,34 @@ pub struct QueryRequest {
     /// Working-memory thread to orient by (`stm_map` only). `None` on ordinary
     /// reads.
     pub context_key: Option<String>,
+    /// Original dialogue turns to add after the facts (STM scope). `None` =
+    /// `[retrieval] dialogue_k`; `Some(0)` = none.
+    pub dialogue_k: Option<usize>,
+    /// Long-term-memory documents to add after the facts and dialogue (STM
+    /// scope only; `None` or 0 = none).
+    pub ltm_k: Option<usize>,
+    /// Drop hits farther than this vector distance from the query. `None` =
+    /// `[retrieval] max_distance` (unset = no cutoff).
+    pub max_distance: Option<f64>,
+}
+
+impl QueryRequest {
+    /// A request with no extras: no dialogue or document hits beyond the
+    /// configured defaults, no cutoff beyond the configured one.
+    pub fn new(scope: QueryScope, tenant: String, query: String, k: usize) -> Self {
+        Self {
+            scope,
+            tenant,
+            query,
+            k,
+            time_filter: TimeFilter::default(),
+            ccl: Vec::new(),
+            context_key: None,
+            dialogue_k: None,
+            ltm_k: None,
+            max_distance: None,
+        }
+    }
 }
 
 /// The labelled result of a read, before wire mapping.
@@ -75,6 +106,8 @@ pub struct QueryService {
     retrieval: RetrievalService,
     ltm: LtmRetrieval,
     embedder: Arc<dyn Embedder>,
+    /// `[retrieval]` defaults for `dialogue_k` and `max_distance`.
+    ranking: Ranking,
 }
 
 impl QueryService {
@@ -87,7 +120,14 @@ impl QueryService {
             retrieval,
             ltm,
             embedder,
+            ranking: Ranking::default(),
         }
+    }
+
+    /// Use `ranking`'s defaults (`dialogue_k`, `max_distance`).
+    pub fn with_ranking(mut self, ranking: Ranking) -> Self {
+        self.ranking = ranking;
+        self
     }
 
     /// Dispatch a request to the right store(s). Always returns a populated or
@@ -95,7 +135,22 @@ impl QueryService {
     pub async fn execute(&self, req: &QueryRequest) -> Result<QueryOutcome> {
         match req.scope {
             QueryScope::Stm => {
-                let stm = self.stm_search(req).await?;
+                let mut stm = self.stm_search(req).await?;
+                let ltm_k = req.ltm_k.unwrap_or(0);
+                if ltm_k > 0 {
+                    // Documents only (concept hits are not answers): look a
+                    // little deeper, then keep the first `ltm_k` documents.
+                    let depth = (ltm_k * 3).min(crate::application::ltm_retrieval::RECALL_MAX_K);
+                    let docs = self.ltm_recall(&req.query, depth).await?;
+                    let max = self.max_distance(req);
+                    stm.extend(
+                        docs.iter()
+                            .filter(|d| d.entry.kind == crate::domain::ltm::TreeNodeKind::Leaf)
+                            .filter(|d| max.is_none_or(|m| d.distance <= m))
+                            .take(ltm_k)
+                            .map(document_hit),
+                    );
+                }
                 Ok(QueryOutcome {
                     stm,
                     ..Default::default()
@@ -156,8 +211,14 @@ impl QueryService {
             .recent_in_context(&tenant, &ccl_filter, context_key, req.k)
     }
 
-    /// STM hybrid search for the requested breadth `k`. An empty CCL list
-    /// falls back to [`DEFAULT_CCL`] (the store cannot express match-all).
+    /// The request's relevance cutoff, else the configured one.
+    fn max_distance(&self, req: &QueryRequest) -> Option<f64> {
+        req.max_distance.or(self.ranking.max_distance)
+    }
+
+    /// STM hybrid search for the requested breadth `k`, followed by up to
+    /// `dialogue_k` original dialogue turns. An empty CCL list falls back to
+    /// [`DEFAULT_CCL`] (the store cannot express match-all).
     async fn stm_search(&self, req: &QueryRequest) -> Result<Vec<MemoryResult>> {
         let tenant = TenantId(req.tenant.clone());
         let ccl_filter: Vec<String> = if req.ccl.is_empty() {
@@ -165,9 +226,34 @@ impl QueryService {
         } else {
             req.ccl.clone()
         };
-        self.retrieval
-            .query(&tenant, &req.query, &req.time_filter, &ccl_filter, req.k)
-            .await
+        let max_distance = self.max_distance(req);
+        let opts = RecallOptions {
+            max_distance,
+            with_distance: max_distance.is_some(),
+        };
+        let embedding = self.retrieval.embed(&req.query).await?;
+        let mut hits = self.retrieval.facts(
+            &tenant,
+            &req.query,
+            &embedding,
+            &req.time_filter,
+            &ccl_filter,
+            req.k,
+            &opts,
+        )?;
+        let dialogue_k = req.dialogue_k.unwrap_or(self.ranking.dialogue_k);
+        if dialogue_k > 0 {
+            hits.extend(self.retrieval.dialogue(
+                &tenant,
+                &req.query,
+                &embedding,
+                &req.time_filter,
+                &ccl_filter,
+                dialogue_k,
+                &opts,
+            )?);
+        }
+        Ok(hits)
     }
 
     /// Embed `text` and recall the `k` nearest LTM nodes within the recall
@@ -206,6 +292,29 @@ impl QueryService {
             seeded_by: seed_facts,
         })
     }
+}
+
+/// A long-term-memory hit as a `query_memory` item: its title and the
+/// passage that matched (else its summary), with its document reference.
+fn document_hit(hit: &RecallResult) -> MemoryResult {
+    let text = hit.passage.as_deref().unwrap_or(&hit.entry.summary);
+    let fact = if hit.entry.name.trim().is_empty() {
+        text.to_string()
+    } else {
+        format!("{}: {}", hit.entry.name, text)
+    };
+    let leaf = hit.leaves.first();
+    let mut item = MemoryResult::bare(
+        fact,
+        REALITY_CCL.to_string(),
+        leaf.and_then(|l| l.provenance.ingested_at.clone())
+            .unwrap_or_default(),
+    );
+    item.data_id = leaf.map(|l| l.data_id.clone());
+    item.score = hit.score;
+    item.distance = Some(hit.distance);
+    item.source = Some(SOURCE_DOCUMENT.to_string());
+    item
 }
 
 #[cfg(test)]
@@ -264,15 +373,7 @@ mod tests {
     }
 
     fn stm_request(k: usize) -> QueryRequest {
-        QueryRequest {
-            scope: QueryScope::Stm,
-            tenant: "default".into(),
-            query: "fact".into(),
-            k,
-            time_filter: TimeFilter::default(),
-            ccl: Vec::new(),
-            context_key: None,
-        }
+        QueryRequest::new(QueryScope::Stm, "default".into(), "fact".into(), k)
     }
 
     /// STM recall honours `k` above 10 (it used to be capped at 10 inside the

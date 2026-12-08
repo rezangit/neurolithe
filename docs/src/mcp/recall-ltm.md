@@ -23,13 +23,18 @@ no leaves appears once, with a null `dataId`.
     "provenance": { "source": "remember_document", "ingested_at": "2026-09-01T10:00:00", "confidence": 1.0 },
     "distance": 0.41,
     "ancestors": ["root"],
-    "score": 0.0325
+    "score": 0.0325,
+    "passage": "…the tenant may end the lease with two months' notice…"
   }
 ]
 ```
 
 `score` (the fused rank score, higher is better) is present only when the
-server sets `[retrieval] include_scores = true`.
+server sets `[retrieval] include_scores = true`. `passage` is present on a
+document hit whose full text is stored: the window of about
+`[retrieval] passage_chars` (600) characters holding the most distinct query
+words (stemmed), cut at word boundaries with `…` where text was left out; the
+document's opening when no query word occurs in it.
 
 ## Behavior
 

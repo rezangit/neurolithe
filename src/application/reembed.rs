@@ -36,6 +36,8 @@ use std::sync::Arc;
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct ReembedReport {
     pub stm_nodes: usize,
+    /// Dialogue turns (episodes) indexed for recall.
+    pub stm_episodes: usize,
     pub ltm_concepts: usize,
     pub ltm_leaves: usize,
     /// Pre-reembed (and pre-migration) backups, one or more per store.
@@ -65,7 +67,7 @@ pub async fn reembed_workspace(
         .with_context(|| format!("re-embedding LTM store '{}'", ltm_path.display()))?;
 
     // Phase 2 — write both stores back to back.
-    report.stm_nodes = write_stm(&stm, identity, &stm_vectors)
+    (report.stm_nodes, report.stm_episodes) = write_stm(&stm, identity, &stm_vectors)
         .with_context(|| format!("writing STM store '{}'", stm_path.display()))?;
     let (concepts, leaves) = write_ltm(&ltm, identity, &ltm_vectors).with_context(|| {
         format!(
@@ -161,13 +163,19 @@ fn query_texts(conn: &Connection, sql: &str) -> Result<Vec<(i64, String)>> {
         .collect())
 }
 
+/// Fact and dialogue-turn embeddings for an (already migrated) STM store.
+struct StmVectors {
+    nodes: Vec<(i64, Vec<f32>)>,
+    episodes: Vec<(i64, Vec<f32>)>,
+}
+
 /// Embeddings for an (already migrated) STM store: every active fact except
-/// graph anchors. Reads only.
+/// graph anchors, and every dialogue turn. Reads only.
 async fn embed_stm(
     conn: &Connection,
     embedder: &dyn Embedder,
     identity: &EmbeddingIdentity,
-) -> Result<Vec<(i64, Vec<f32>)>> {
+) -> Result<StmVectors> {
     let texts = query_texts(
         conn,
         "SELECT id, COALESCE(json_extract(payload, '$.fact'), '') FROM nodes
@@ -175,23 +183,27 @@ async fn embed_stm(
            AND COALESCE(json_extract(payload, '$.kind'), '') != 'subject'
          ORDER BY id",
     )?;
-    embed_all(embedder, identity, texts).await
+    let nodes = embed_all(embedder, identity, texts).await?;
+    let turns = query_texts(conn, "SELECT id, raw_dialogue FROM episodes ORDER BY id")?;
+    let episodes = embed_all(embedder, identity, turns).await?;
+    Ok(StmVectors { nodes, episodes })
 }
 
-/// Rebuild the STM vector index from `vectors` in one transaction. Returns how
-/// many facts were indexed.
+/// Rebuild the STM vector indexes from `vectors` in one transaction. Returns
+/// how many facts and dialogue turns were indexed.
 fn write_stm(
     conn: &Connection,
     identity: &EmbeddingIdentity,
-    vectors: &[(i64, Vec<f32>)],
-) -> Result<usize> {
+    vectors: &StmVectors,
+) -> Result<(usize, usize)> {
     let tx = conn.unchecked_transaction()?;
     drop_vec_tables(&tx, StoreKind::Stm.vec_tables())?;
     StoreKind::Stm.create_vec_tables(&tx, identity.dim)?;
-    insert_vectors(&tx, "vec_nodes", vectors)?;
+    insert_vectors(&tx, "vec_nodes", &vectors.nodes)?;
+    insert_vectors(&tx, "vec_episodes", &vectors.episodes)?;
     record_embedding(&tx, identity)?;
     tx.commit()?;
-    Ok(vectors.len())
+    Ok((vectors.nodes.len(), vectors.episodes.len()))
 }
 
 /// Concept and leaf embeddings for an (already migrated) LTM store. Reads only.
@@ -272,7 +284,7 @@ mod tests {
         identity: &EmbeddingIdentity,
     ) -> Result<usize> {
         let vectors = embed_stm(conn, embedder, identity).await?;
-        write_stm(conn, identity, &vectors)
+        Ok(write_stm(conn, identity, &vectors)?.0)
     }
 
     fn ident(model: &str, dim: usize) -> EmbeddingIdentity {

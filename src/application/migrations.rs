@@ -1136,4 +1136,137 @@ mod tests {
         assert!(healed.warnings.is_empty(), "{:?}", healed.warnings);
         assert_eq!(stm_indexes(&conn), ALL_STM_INDEXES);
     }
+
+    /// Rewind a latest store to the v3 search schema: the literal
+    /// whole-payload `fts_nodes`, no episode indexes, no `occurred_at`.
+    fn downgrade_to_v3(conn: &Connection) {
+        conn.execute_batch(
+            "DROP TRIGGER nodes_fts_ai; DROP TRIGGER nodes_fts_ad; DROP TRIGGER nodes_fts_au;
+             DROP TABLE fts_nodes;
+             DROP TRIGGER episodes_fts_ai; DROP TRIGGER episodes_fts_ad;
+             DROP TRIGGER episodes_fts_au;
+             DROP TABLE fts_episodes; DROP TABLE vec_episodes;
+             DROP INDEX idx_episodes_session;
+             ALTER TABLE episodes DROP COLUMN occurred_at;
+             CREATE VIRTUAL TABLE fts_nodes USING fts5(payload, content='nodes', content_rowid='id');
+             CREATE TRIGGER nodes_ai AFTER INSERT ON nodes BEGIN
+                 INSERT INTO fts_nodes(rowid, payload) VALUES (new.id, new.payload);
+             END;
+             CREATE TRIGGER nodes_ad AFTER DELETE ON nodes BEGIN
+                 INSERT INTO fts_nodes(fts_nodes, rowid, payload) VALUES ('delete', old.id, old.payload);
+             END;
+             CREATE TRIGGER nodes_au AFTER UPDATE ON nodes BEGIN
+                 INSERT INTO fts_nodes(fts_nodes, rowid, payload) VALUES ('delete', old.id, old.payload);
+                 INSERT INTO fts_nodes(rowid, payload) VALUES (new.id, new.payload);
+             END;
+             UPDATE meta SET value = '3' WHERE key = 'schema_version';
+             PRAGMA user_version = 3;",
+        )
+        .unwrap();
+    }
+
+    /// v3 → v4: facts are re-indexed by their text with stemming, legacy
+    /// entity nodes get `kind = entity`, and old dialogue turns become
+    /// keyword-searchable (meaning-searchable after `reembed`, which the
+    /// migration says).
+    #[test]
+    fn v3_store_migrates_to_v4_search() {
+        let conn = init_db(None as Option<&String>).unwrap();
+        prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
+        downgrade_to_v3(&conn);
+        conn.execute_batch(
+            r#"INSERT INTO nodes (tenant_id, payload) VALUES
+                 ('default', '{"fact":"Ana painted a sunset","tags":["hobby"]}'),
+                 ('default', '{"fact":"Ana","tags":["entity"]}'),
+                 ('default', '{"fact":"Rex","tags":["entity"],"dataId":"doc_1"}');
+               INSERT INTO episodes (tenant_id, session_id, raw_dialogue, ccl)
+                 VALUES ('default', 's', 'Ana: we visited the museums', 'reality');"#,
+        )
+        .unwrap();
+
+        let report = prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
+        assert_eq!((report.from_version, report.to_version), (3, 4));
+        assert!(
+            report.warnings.iter().any(|w| w.contains("reembed")),
+            "{:?}",
+            report.warnings
+        );
+
+        let fts_sql: String = conn
+            .query_row(
+                "SELECT sql FROM sqlite_master WHERE name = 'fts_nodes'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(fts_sql.contains("porter"), "{fts_sql}");
+        let hits = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+        // Stemmed: "painting" finds "painted"; JSON keys are no longer words.
+        assert_eq!(
+            hits("SELECT COUNT(*) FROM fts_nodes WHERE fts_nodes MATCH 'painting'"),
+            1
+        );
+        assert_eq!(
+            hits("SELECT COUNT(*) FROM fts_nodes WHERE fts_nodes MATCH 'fact'"),
+            0
+        );
+        assert_eq!(
+            hits("SELECT COUNT(*) FROM fts_episodes WHERE fts_episodes MATCH 'museum'"),
+            1
+        );
+        // Only the plain legacy entity is marked; a document's node is not.
+        let kinds: Vec<Option<String>> = conn
+            .prepare("SELECT json_extract(payload, '$.kind') FROM nodes WHERE json_valid(payload) ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(kinds, [None, Some("entity".to_string()), None]);
+
+        // A new turn after the migration is indexed by the triggers.
+        conn.execute(
+            "INSERT INTO episodes (tenant_id, session_id, raw_dialogue, ccl, occurred_at)
+             VALUES ('default', 's', 'Ben: hiking tomorrow', 'reality', '2023-05-08')",
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            hits("SELECT COUNT(*) FROM fts_episodes WHERE fts_episodes MATCH 'hike'"),
+            1
+        );
+
+        // Idempotent.
+        let again = prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
+        assert_eq!((again.from_version, again.to_version), (4, 4));
+    }
+
+    /// LTM v2 → v3: document bodies are re-indexed with stemming.
+    #[test]
+    fn ltm_v2_store_gets_stemmed_document_search() {
+        let conn = init_db(None as Option<&String>).unwrap();
+        migrate_store(&conn, StoreKind::Ltm, None, 4).unwrap();
+        conn.execute_batch(
+            "DROP TRIGGER doc_bodies_ai; DROP TRIGGER doc_bodies_ad; DROP TRIGGER doc_bodies_au;
+             DROP TABLE fts_doc_bodies;
+             CREATE VIRTUAL TABLE fts_doc_bodies USING fts5(title, body, content='doc_bodies', content_rowid='id');
+             INSERT INTO tree_nodes (id, name, kind) VALUES (1, 'Invoice', 'leaf');
+             INSERT INTO leaves (tree_node_id, data_id) VALUES (1, 'doc_1');
+             INSERT INTO doc_bodies (data_id, title, body) VALUES ('doc_1', 'Invoice', 'Two plumbers repaired the pipes');
+             INSERT INTO fts_doc_bodies(fts_doc_bodies) VALUES ('rebuild');
+             UPDATE meta SET value = '2' WHERE key = 'schema_version';
+             PRAGMA user_version = 2;",
+        )
+        .unwrap();
+        let report = migrate_store(&conn, StoreKind::Ltm, None, 4).unwrap();
+        assert_eq!((report.from_version, report.to_version), (2, 3));
+        let n: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM fts_doc_bodies WHERE fts_doc_bodies MATCH 'plumber repair pipe'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(n, 1);
+    }
 }

@@ -28,6 +28,8 @@ mod index_tests;
 #[cfg(test)]
 mod ranking_tests;
 #[cfg(test)]
+mod recall_tests;
+#[cfg(test)]
 mod regression_tests;
 #[cfg(test)]
 mod tests;

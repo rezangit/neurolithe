@@ -550,8 +550,13 @@ pub async fn reembed_command(
     let report = crate::application::reembed::reembed_workspace_dir(&dir, embedder).await?;
     writeln!(
         out,
-        "Re-embedded workspace {:?}: {} STM fact(s), {} LTM concept(s), {} LTM leaf/leaves",
-        config.workspace, report.stm_nodes, report.ltm_concepts, report.ltm_leaves
+        "Re-embedded workspace {:?}: {} STM fact(s), {} dialogue turn(s), {} LTM concept(s), \
+         {} LTM leaf/leaves",
+        config.workspace,
+        report.stm_nodes,
+        report.stm_episodes,
+        report.ltm_concepts,
+        report.ltm_leaves
     )?;
     for backup in &report.backups {
         writeln!(out, "Backup: {}", backup.display())?;
