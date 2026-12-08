@@ -60,6 +60,7 @@ Annotations: `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint: t
 | `query` | string | yes | What to look for. (≤ 4,096 bytes) |
 | `ccl_filter` | string[] | no | Cognitive layers to search. Defaults to ['reality']. (≤ 32 items) |
 | `dialogue_k` | integer | no | Original dialogue turns to add after the facts. Defaults to the server's [retrieval] dialogue_k (5); 0 = none. (0–50) |
+| `graph` | boolean | no | Also rank facts linked to the people, places, things and time periods the query names (the graph leg). Defaults to on when the server's [retrieval] graph_weight is above 0 (the default); false turns it off for this call. |
 | `k` | integer | no | Max results to return; larger values are clamped. Defaults to 30. Facts are one sentence each: use 50 or more for a question that combines several facts (who, when and why; a list; a comparison). (1–100) |
 | `ltm_k` | integer | no | Long-term archive documents to add after the facts and dialogue. Defaults to 0 (none). (0–50) |
 | `max_distance` | number | no | Drop hits farther than this vector distance from the query (L2; with unit-length embeddings 0 = identical, about 1.4 = unrelated). Defaults to the server's [retrieval] max_distance (none). (≥ 0) |

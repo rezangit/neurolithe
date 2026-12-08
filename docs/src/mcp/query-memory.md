@@ -72,10 +72,17 @@ Example call:
 - A fact is matched by its text and by the questions it answers (written at
   extraction, by `store_memory` callers, or by `neurolithe enrich`), in both
   the keyword and the vector leg. Only the fact text is returned.
-- Direct hits are ranked by combined vector and keyword score. Their 1-hop
-  neighbours follow, filling only slots the direct hits left free.
-- Entity nodes (the people, places and things facts are linked to) are never
-  hits; they appear in their facts' `connections`.
+- Direct hits are ranked by reciprocal rank fusion of up to three legs:
+  vector, keyword, and the graph leg — facts linked to the people, places,
+  things and periods ("July 2023", "last summer") the query names, weighted
+  by how specific each shared node is (a person most facts mention counts
+  little). A fact found only through the graph ranks below one the other
+  two legs both rank first. `graph: false` turns the graph leg off for a
+  call; `[retrieval] graph_weight` (default 0.5, 0 = off) sets its weight.
+  Their 1-hop neighbours follow, filling only slots the direct hits left
+  free.
+- Entity and period nodes (the people, places, things and months facts are
+  linked to) are never hits; they appear in their facts' `connections`.
 - Then up to `dialogue_k` original dialogue turns (default
   `[retrieval] dialogue_k`, 5), then up to `ltm_k` archive documents (default
   0), each with the passage of its text that best matches the query.

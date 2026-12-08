@@ -408,4 +408,11 @@ fn query_memory_returns_dialogue_documents_and_respects_cutoff() {
     assert!(bad.is_error, "a free-text timestamp is rejected");
     let bad = h.call("query_memory", json!({"query": "x", "max_distance": -1}));
     assert!(bad.is_error, "a negative max_distance is rejected");
+    // `graph` is an optional boolean: accepted either way, rejected otherwise.
+    for graph in [true, false] {
+        let ok = h.call("query_memory", json!({"query": "x", "graph": graph}));
+        assert!(!ok.is_error, "graph: {graph} is accepted");
+    }
+    let bad = h.call("query_memory", json!({"query": "x", "graph": "yes"}));
+    assert!(bad.is_error, "a non-boolean graph is rejected");
 }
