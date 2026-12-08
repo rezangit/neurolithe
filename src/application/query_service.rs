@@ -71,6 +71,8 @@ pub struct QueryRequest {
     /// Drop hits farther than this vector distance from the query. `None` =
     /// `[retrieval] max_distance` (unset = no cutoff).
     pub max_distance: Option<f64>,
+    /// Run the graph leg: `None` = `[retrieval] graph_weight > 0`.
+    pub graph: Option<bool>,
 }
 
 impl QueryRequest {
@@ -88,6 +90,7 @@ impl QueryRequest {
             dialogue_k: None,
             ltm_k: None,
             max_distance: None,
+            graph: None,
         }
     }
 }
@@ -230,6 +233,7 @@ impl QueryService {
         let opts = RecallOptions {
             max_distance,
             with_distance: max_distance.is_some(),
+            graph: req.graph,
         };
         let embedding = self.retrieval.embed(&req.query).await?;
         let mut hits = self.retrieval.facts(

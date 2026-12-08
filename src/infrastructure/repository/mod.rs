@@ -5,6 +5,8 @@
 //!
 //! - [`graph`]: writes to the memory graph (episodes, nodes, edges, support,
 //!   content, read reinforcement).
+//! - [`graph_leg`]: links from facts to entities and periods, and the seeds
+//!   of the graph leg of search.
 //! - [`search`]: hybrid vector + keyword recall, graph expansion, dedup lookup.
 //! - [`working`]: the per-context working-memory view (recent turns and their
 //!   `about` subjects).
@@ -18,6 +20,7 @@
 mod commands;
 mod enrich;
 mod graph;
+pub(crate) mod graph_leg;
 mod inspect;
 mod lifecycle;
 mod registry;
@@ -25,6 +28,8 @@ mod search;
 mod vector_index;
 mod working;
 
+#[cfg(test)]
+mod graph_tests;
 #[cfg(test)]
 mod index_tests;
 #[cfg(test)]
@@ -41,7 +46,7 @@ use crate::domain::models::{
     CclDefinition, Edge, Episode, MemoryNode, MemoryResult, RecallOptions, SessionId, TenantId,
     TimeFilter,
 };
-use crate::domain::ports::{MemoryRepository, StmNodeSummary, StmStats};
+use crate::domain::ports::{EntityLink, MemoryRepository, StmNodeSummary, StmStats};
 use crate::domain::tuning::Ranking;
 use anyhow::Result;
 use rusqlite::Connection;
@@ -93,6 +98,29 @@ impl MemoryRepository for SqliteMemoryRepository {
 
     fn store_node(&self, node: &MemoryNode, embedding: &[f32]) -> Result<i64> {
         graph::store_node(&self.conn, node, embedding)
+    }
+
+    fn fact_sources(&self, tenant_id: &TenantId) -> Result<Vec<(String, Option<i64>)>> {
+        inspect::fact_sources(&self.conn, tenant_id)
+    }
+
+    fn graph_stats(&self, tenant_id: &TenantId) -> Result<(usize, usize)> {
+        inspect::graph_stats(&self.conn, tenant_id)
+    }
+
+    fn link_entity(&self, tenant_id: &TenantId, fact_id: i64, link: &EntityLink) -> Result<()> {
+        graph_leg::link_entity(&self.conn, tenant_id, fact_id, link)
+    }
+
+    fn link_period(
+        &self,
+        tenant_id: &TenantId,
+        fact_id: i64,
+        from: &str,
+        to: &str,
+        ccl: &str,
+    ) -> Result<()> {
+        graph_leg::link_period(&self.conn, tenant_id, fact_id, from, to, ccl)
     }
 
     fn store_edge(&self, edge: &Edge) -> Result<()> {

@@ -179,7 +179,7 @@ override `bootstrap.servers`, `group.id` or the offset settings.
 - 🧠 **Dual-memory architecture (V2):** two independent SQLite stores, so the two problems don't fight each other:
   - **Short-Term Memory (STM)** — a fast, *decaying* fact engine for recent, relevant context. Facts fade on a half-life curve unless reinforced.
   - **Long-Term Memory (LTM)** — a permanent, *non-decaying* knowledge tree. Documents/notes are placed as leaves under a growing concept hierarchy; the forgetting curve never touches it.
-- 🔎 **Hybrid retrieval:** semantic vector search (`sqlite-vec`) + BM25 keyword search (FTS5) + 1-hop graph traversal, natively in SQL. LTM recall is *reference-returning* (`dataId` + provenance) so you can fetch originals.
+- 🔎 **Hybrid retrieval:** semantic vector search (`sqlite-vec`) + BM25 keyword search (FTS5) + a graph leg over shared entity and time-period nodes, fused by RRF, plus 1-hop graph traversal, natively in SQL. LTM recall is *reference-returning* (`dataId` + provenance) so you can fetch originals.
 - 🧭 **Working memory (situational awareness):** a connected **session graph** — the agent's recent *turns* linked by `about` edges to the documents/entities they touched, with a **focus** so follow-ups like "what is *its* id?" resolve from context, not a fuzzy re-search.
 - ⏱️ **Adaptive forgetting curve:** real-elapsed, **per-layer** exponential decay — situational notes fade in minutes-to-hours, durable facts over days; reads reinforce (reset the clock). A sweep or restart never wipes fresh memory.
 - 🌌 **Cognitive Context Layers (CCL):** segregate memories by conceptual layer (`reality`, `working`, `dream`, `simulation`, …) to prevent cross-talk and enable counterfactual reasoning.

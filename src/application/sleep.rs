@@ -1,7 +1,6 @@
 use crate::domain::cognition::conflict_resolver::{AdaptationResult, ConflictResolver};
 use crate::domain::decay::DecayEngine;
 use crate::domain::fact_key;
-use crate::domain::models::ENTITY_KIND;
 use crate::domain::ports::{
     ChatModel, Embedder, ExtractedFact, LLM_NOT_CONFIGURED, MemoryRepository,
 };
@@ -39,8 +38,9 @@ fn cap_extraction(facts: &mut Vec<ExtractedFact>, episode_id: Option<i64>) {
 }
 
 /// The payload of an extracted fact said at `said_at`, and the text it is
-/// embedded by. A relative time expression is anchored in the fact text (see
-/// [`crate::domain::when`]); the fact's questions are kept apart from its
+/// embedded by. A time expression is anchored in the fact text (see
+/// [`crate::domain::when`]), but the embedded text is the fact as extracted,
+/// without the annotation; the fact's questions are kept apart from its
 /// text, searchable but never returned (see [`crate::domain::fact_key`]).
 fn fact_payload(fact: &ExtractedFact, said_at: &str) -> (serde_json::Value, String) {
     let (text, when) = match fact.when.as_deref() {
@@ -48,7 +48,7 @@ fn fact_payload(fact: &ExtractedFact, said_at: &str) -> (serde_json::Value, Stri
         None => (fact.fact.clone(), None),
     };
     let questions = fact_key::clean_questions(&fact.questions);
-    let key = fact_key::search_text(&text, &questions);
+    let key = fact_key::search_text(fact.fact.trim(), &questions);
     let mut payload = serde_json::json!({ "fact": text, "tags": fact.tags });
     if !questions.is_empty() {
         payload[fact_key::QUESTIONS_KEY] = serde_json::json!(questions);
@@ -195,54 +195,36 @@ impl SleepWorker {
                 }
             };
 
-            // Create edges for any extracted relationships
+            // Link the fact to what it mentions and when it happened: the
+            // shared nodes of the fact graph (see `domain::graph`). An entity
+            // is found by its key, not embedded.
             for rel in &fact.relationships {
-                let target_embedding = self.embedder.embed_text(&rel.target_entity).await?;
-                // An entity is a graph anchor, not a fact: `kind` keeps it out
-                // of recall hits and out of merges with facts.
-                let target_payload = serde_json::json!({
-                    "fact": rel.target_entity,
-                    "tags": [ENTITY_KIND],
-                    "kind": ENTITY_KIND
-                });
-
-                // Also resolve target entities through conflict resolution
-                let target_node_id = match self.conflict_resolver.resolve(
-                    &self.memory_repo,
-                    &target_embedding,
+                self.memory_repo.link_entity(
                     &episode.tenant_id,
-                    &target_payload,
-                )? {
-                    AdaptationResult::Assimilated(id)
-                    | AdaptationResult::AccommodatedModify(id) => id,
-                    AdaptationResult::AccommodateCreate => {
-                        let target_node = crate::domain::models::MemoryNode {
-                            id: None,
-                            tenant_id: episode.tenant_id.clone(),
-                            source_episode_id: episode.id,
-                            payload: target_payload,
-                            status: "active".into(),
-                            ccl: fact.ccl.clone(),
-                            is_explicit: false,
-                            support_count: 1,
-                            relevance_score: 1.0,
-                            context_key: None,
-                        };
-                        self.memory_repo
-                            .store_node(&target_node, &target_embedding)?
-                    }
-                };
-
-                let edge = crate::domain::models::Edge {
-                    source_id: source_node_id,
-                    target_id: target_node_id,
-                    relation: rel.relation.clone(),
-                    ccl: fact.ccl.clone(),
-                    valid_from: rel.valid_from.clone(),
-                    valid_until: rel.valid_until.clone(),
-                    weight: 1.0,
-                };
-                self.memory_repo.store_edge(&edge)?;
+                    source_node_id,
+                    &crate::domain::ports::EntityLink {
+                        name: rel.target_entity.clone(),
+                        entity_type: crate::domain::graph::entity_type(rel.entity_type.as_deref()),
+                        relation: rel.relation.clone(),
+                        ccl: fact.ccl.clone(),
+                        valid_from: rel.valid_from.clone(),
+                        valid_until: rel.valid_until.clone(),
+                    },
+                )?;
+            }
+            if let Some(when) = payload.get("when")
+                && let (Some(from), Some(to)) = (
+                    when.get("from").and_then(|v| v.as_str()),
+                    when.get("to").and_then(|v| v.as_str()),
+                )
+            {
+                self.memory_repo.link_period(
+                    &episode.tenant_id,
+                    source_node_id,
+                    from,
+                    to,
+                    &fact.ccl,
+                )?;
             }
         }
 
@@ -272,13 +254,14 @@ mod tests {
     }
 
     /// The questions go in the payload and the embedded text, not the fact;
-    /// a relative time is anchored in the fact by code.
+    /// a time expression is anchored in the fact by code, and left out of the
+    /// embedded text.
     #[test]
     fn fact_payload_keys_and_anchors() {
         let (payload, key) = fact_payload(
             &extracted(
-                "Melanie went camping two weekends ago.",
-                &["Where did Melanie go camping?", " "],
+                "Ana went hiking two weekends ago.",
+                &["Where did Ana go hiking?", " "],
                 Some("two weekends ago"),
             ),
             "2023-07-17",
@@ -290,13 +273,15 @@ mod tests {
         );
         assert_eq!(
             payload["questions"],
-            serde_json::json!(["Where did Melanie go camping?"])
+            serde_json::json!(["Where did Ana go hiking?"])
         );
         assert_eq!(payload["when"]["from"], "2023-07-08");
+        // The annotation is returned, not embedded (A3).
         assert_eq!(
             key,
-            format!("{fact} (Answers: Where did Melanie go camping?)")
+            "Ana went hiking two weekends ago. (Answers: Where did Ana go hiking?)"
         );
+        assert_eq!(fact_key::payload_search_text(&payload), key);
 
         let (payload, key) = fact_payload(&extracted("Ana paints.", &[], None), "2023-07-17");
         assert_eq!(
@@ -332,6 +317,7 @@ mod tests {
                             ccl: "reality".into(),
                             valid_from: None,
                             valid_until: None,
+                            entity_type: None,
                         })
                         .collect(),
                 })
@@ -396,9 +382,7 @@ mod tests {
 
         worker.process_episode(&episode).await.unwrap();
 
-        assert_eq!(
-            llm.embeds.load(Ordering::SeqCst),
-            MAX_FACTS_PER_EXTRACTION + MAX_RELATIONSHIPS_PER_EXTRACTION
-        );
+        // One embedding per fact; entities are linked by key, not embedded.
+        assert_eq!(llm.embeds.load(Ordering::SeqCst), MAX_FACTS_PER_EXTRACTION);
     }
 }

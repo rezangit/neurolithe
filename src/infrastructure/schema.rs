@@ -169,6 +169,19 @@ pub fn init_schema(conn: &Connection, vector_dimension: usize) -> rusqlite::Resu
         )",
         [],
     )?;
+    // 3b. The fact graph (STM v6): an edge's role (the entity type, or
+    // `time` for a period), and the key → node map that makes one node per
+    // entity / period (see `domain::graph`).
+    add_column_if_missing(conn, "edges", "role", "TEXT")?;
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS graph_keys (
+            tenant_id TEXT NOT NULL,
+            key TEXT NOT NULL,
+            node_id INTEGER NOT NULL,
+            PRIMARY KEY (tenant_id, key)
+        )",
+        [],
+    )?;
     // 4. The Vector Index (Semantic Search via sqlite-vec)
     // We use vec0 to store our configurable dimensional embeddings
     create_stm_vec_table(conn, vector_dimension)?;
@@ -176,11 +189,15 @@ pub fn init_schema(conn: &Connection, vector_dimension: usize) -> rusqlite::Resu
     // Only active, meaningfully-embedded nodes belong in the KNN index (ARC-17).
     // Stores written before that rule may still hold vectors for archived nodes
     // and zero-vector graph anchors (`kind = subject`); they occupy top-k slots
-    // and push real matches out. Purge them — idempotent, a no-op once clean.
+    // and push real matches out. Entity and period nodes are found by key,
+    // never by vector (STM v6, `domain::graph`). Purge them all — idempotent,
+    // a no-op once clean.
     conn.execute(
         "DELETE FROM vec_nodes WHERE node_id IN (
             SELECT id FROM nodes
-            WHERE status != 'active' OR json_extract(payload, '$.kind') = 'subject'
+            WHERE status != 'active'
+               OR (CASE WHEN json_valid(payload) THEN json_extract(payload, '$.kind') END)
+                  IN ('subject', 'entity', 'period')
         )",
         [],
     )?;

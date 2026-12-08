@@ -461,6 +461,10 @@ fn query_memory_schema() -> Value {
                 "type": "number",
                 "minimum": 0,
                 "description": "Drop hits farther than this vector distance from the query (L2; with unit-length embeddings 0 = identical, about 1.4 = unrelated). Defaults to the server's [retrieval] max_distance (none)."
+            },
+            "graph": {
+                "type": "boolean",
+                "description": "Also rank facts linked to the people, places, things and time periods the query names (the graph leg). Defaults to on when the server's [retrieval] graph_weight is above 0 (the default); false turns it off for this call."
             }
         }),
         &["query"],

@@ -1,0 +1,2698 @@
+{
+ "about": "NeuroLithe's labelled retrieval set. Three invented conversations, all ingested into one store, so each one's facts are distractors for the others. Each turn lists the facts a good extractor takes from it (fixture mode); each question lists the turns whose facts answer it. Used by `neurolithe eval` and by `cargo test` (application::eval).",
+ "conversations": [
+  {
+   "id": "ana-ben",
+   "turns": [
+    {
+     "id": "t1",
+     "date": "2026-03-02",
+     "text": "Ben: Hey Ana! How was your weekend?"
+    },
+    {
+     "id": "t2",
+     "date": "2026-03-02",
+     "text": "Ana: Busy! I started a pottery class on Saturday at the community centre. I made a lopsided bowl, but I loved it.",
+     "facts": [
+      {
+       "fact": "Ana started a pottery class at the community centre on Saturday.",
+       "when": "on Saturday",
+       "q": [
+        "What class did Ana start?",
+        "What are Ana's hobbies?",
+        "What did Ana do at the weekend?"
+       ],
+       "ents": [
+        [
+         "Ana",
+         "person"
+        ],
+        [
+         "pottery class",
+         "activity"
+        ],
+        [
+         "community centre",
+         "place"
+        ]
+       ]
+      },
+      {
+       "fact": "Ana made a lopsided bowl in her first pottery class and loved it.",
+       "q": [
+        "What did Ana make in pottery class?",
+        "How did Ana like her pottery class?"
+       ],
+       "ents": [
+        [
+         "Ana",
+         "person"
+        ],
+        [
+         "pottery class",
+         "activity"
+        ],
+        [
+         "bowl",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t3",
+     "date": "2026-03-02",
+     "text": "Ben: That sounds fun! I've been training for the Harbour Half Marathon in May.",
+     "facts": [
+      {
+       "fact": "Ben is training for the Harbour Half Marathon in May.",
+       "when": "in May",
+       "q": [
+        "What race is Ben training for?",
+        "What is Ben doing for exercise?"
+       ],
+       "ents": [
+        [
+         "Ben",
+         "person"
+        ],
+        [
+         "Harbour Half Marathon",
+         "event"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t4",
+     "date": "2026-03-02",
+     "text": "Ana: Wow! Why that one?"
+    },
+    {
+     "id": "t5",
+     "date": "2026-03-02",
+     "text": "Ben: It raises money for the Riverside animal shelter, where I adopted Pepper.",
+     "facts": [
+      {
+       "fact": "The Harbour Half Marathon raises money for the Riverside animal shelter.",
+       "q": [
+        "Why is Ben running the Harbour Half Marathon?",
+        "What cause does the race support?"
+       ],
+       "ents": [
+        [
+         "Harbour Half Marathon",
+         "event"
+        ],
+        [
+         "Riverside animal shelter",
+         "organization"
+        ]
+       ]
+      },
+      {
+       "fact": "Ben adopted his dog Pepper from the Riverside animal shelter.",
+       "q": [
+        "Where did Ben get his dog?",
+        "Does Ben have a pet?"
+       ],
+       "ents": [
+        [
+         "Ben",
+         "person"
+        ],
+        [
+         "Pepper",
+         "thing"
+        ],
+        [
+         "Riverside animal shelter",
+         "organization"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t6",
+     "date": "2026-03-02",
+     "text": "Ana: Pepper is such a sweet beagle. Lia keeps asking when she can walk him again.",
+     "facts": [
+      {
+       "fact": "Pepper, Ben's dog, is a beagle.",
+       "q": [
+        "What breed is Ben's dog?"
+       ],
+       "ents": [
+        [
+         "Pepper",
+         "thing"
+        ],
+        [
+         "Ben",
+         "person"
+        ]
+       ]
+      },
+      {
+       "fact": "Ana's daughter Lia wants to walk Ben's dog Pepper again.",
+       "q": [
+        "Who is Lia?",
+        "What does Lia want to do?"
+       ],
+       "ents": [
+        [
+         "Lia",
+         "person"
+        ],
+        [
+         "Ana",
+         "person"
+        ],
+        [
+         "Pepper",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t7",
+     "date": "2026-03-16",
+     "text": "Ana: Lia's class went to the natural history museum on Thursday. She would not stop talking about the triceratops skeleton.",
+     "facts": [
+      {
+       "fact": "Lia's class visited the natural history museum on Thursday.",
+       "when": "on Thursday",
+       "q": [
+        "Where did Lia's class go?"
+       ],
+       "ents": [
+        [
+         "Lia",
+         "person"
+        ],
+        [
+         "natural history museum",
+         "place"
+        ]
+       ]
+      },
+      {
+       "fact": "Lia loved the triceratops skeleton at the natural history museum.",
+       "q": [
+        "What was Lia's favourite part of the museum?",
+        "What does Lia like?"
+       ],
+       "ents": [
+        [
+         "Lia",
+         "person"
+        ],
+        [
+         "triceratops",
+         "thing"
+        ],
+        [
+         "natural history museum",
+         "place"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t8",
+     "date": "2026-03-16",
+     "text": "Ben: Ha, a future paleontologist! Has she ever seen the dinosaur park in Drumheller?"
+    },
+    {
+     "id": "t9",
+     "date": "2026-03-16",
+     "text": "Ana: Not yet, we're planning a family trip there in July.",
+     "facts": [
+      {
+       "fact": "Ana's family is planning a trip to the dinosaur park in Drumheller in July.",
+       "when": "in July",
+       "q": [
+        "Has Lia seen the dinosaur park in Drumheller?",
+        "What are Ana's family's travel plans?"
+       ],
+       "ents": [
+        [
+         "Ana",
+         "person"
+        ],
+        [
+         "family",
+         "person"
+        ],
+        [
+         "Drumheller",
+         "place"
+        ],
+        [
+         "dinosaur park",
+         "place"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t10",
+     "date": "2026-03-16",
+     "text": "Ben: I ran 18 kilometres yesterday, my longest run so far, but my left knee is a bit sore.",
+     "facts": [
+      {
+       "fact": "Ben ran 18 kilometres yesterday, his longest run so far.",
+       "when": "yesterday",
+       "q": [
+        "What is Ben's longest run?",
+        "How is Ben's training going?"
+       ],
+       "ents": [
+        [
+         "Ben",
+         "person"
+        ],
+        [
+         "running",
+         "activity"
+        ]
+       ]
+      },
+      {
+       "fact": "Ben's left knee is sore after his long run.",
+       "q": [
+        "Is Ben injured?",
+        "How is Ben's knee?"
+       ],
+       "ents": [
+        [
+         "Ben",
+         "person"
+        ],
+        [
+         "knee",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t11",
+     "date": "2026-03-16",
+     "text": "Ana: Take it easy! Maybe try the physio on Elm Street, she helped me with my shoulder.",
+     "facts": [
+      {
+       "fact": "Ana recommends the physiotherapist on Elm Street, who helped Ana with her shoulder.",
+       "q": [
+        "Who could help Ben's knee?",
+        "Who treated Ana's shoulder?"
+       ],
+       "ents": [
+        [
+         "Ana",
+         "person"
+        ],
+        [
+         "physiotherapist on Elm Street",
+         "person"
+        ],
+        [
+         "Elm Street",
+         "place"
+        ],
+        [
+         "shoulder",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t12",
+     "date": "2026-04-06",
+     "text": "Ana: Big news: I got the job at the city library! I start as a children's librarian next month.",
+     "facts": [
+      {
+       "fact": "Ana got a job as a children's librarian at the city library.",
+       "q": [
+        "What is Ana's new job?",
+        "Where does Ana work?"
+       ],
+       "ents": [
+        [
+         "Ana",
+         "person"
+        ],
+        [
+         "city library",
+         "organization"
+        ],
+        [
+         "children's librarian",
+         "topic"
+        ]
+       ]
+      },
+      {
+       "fact": "Ana starts her job at the city library next month.",
+       "when": "next month",
+       "q": [
+        "When does Ana start her new job?"
+       ],
+       "ents": [
+        [
+         "Ana",
+         "person"
+        ],
+        [
+         "city library",
+         "organization"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t13",
+     "date": "2026-04-06",
+     "text": "Ben: Congratulations! That suits you perfectly. Lia must be thrilled.",
+     "facts": [
+      {
+       "fact": "Ben thinks the children's librarian job suits Ana perfectly.",
+       "q": [
+        "What does Ben think of Ana's new job?"
+       ],
+       "ents": [
+        [
+         "Ben",
+         "person"
+        ],
+        [
+         "Ana",
+         "person"
+        ],
+        [
+         "children's librarian",
+         "topic"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t14",
+     "date": "2026-04-06",
+     "text": "Ana: She is! She already asked if the library has a robotics club. She joined one at school in January and builds little robots every weekend.",
+     "facts": [
+      {
+       "fact": "Lia joined a robotics club at school in January.",
+       "when": "in January",
+       "q": [
+        "What clubs is Lia in?",
+        "What are Lia's hobbies?"
+       ],
+       "ents": [
+        [
+         "Lia",
+         "person"
+        ],
+        [
+         "robotics club",
+         "activity"
+        ]
+       ]
+      },
+      {
+       "fact": "Lia builds little robots every weekend.",
+       "q": [
+        "What does Lia do at weekends?",
+        "What does Lia like?"
+       ],
+       "ents": [
+        [
+         "Lia",
+         "person"
+        ],
+        [
+         "robots",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t15",
+     "date": "2026-04-06",
+     "text": "Ben: I'm off to Lisbon for a week on the 20th to visit my brother Tomas.",
+     "facts": [
+      {
+       "fact": "Ben is going to Lisbon for a week from April 20 to visit his brother Tomas.",
+       "when": "April 20",
+       "q": [
+        "Where is Ben travelling?",
+        "Who is Tomas?"
+       ],
+       "ents": [
+        [
+         "Ben",
+         "person"
+        ],
+        [
+         "Lisbon",
+         "place"
+        ],
+        [
+         "Tomas",
+         "person"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t16",
+     "date": "2026-05-04",
+     "text": "Ben: Lisbon was amazing. Tomas took me to a tiny fado bar and we ate custard tarts every single day.",
+     "facts": [
+      {
+       "fact": "Ben's brother Tomas took Ben to a small fado bar in Lisbon.",
+       "q": [
+        "What did Ben do in Lisbon?",
+        "How was Ben's trip?"
+       ],
+       "ents": [
+        [
+         "Ben",
+         "person"
+        ],
+        [
+         "Tomas",
+         "person"
+        ],
+        [
+         "Lisbon",
+         "place"
+        ],
+        [
+         "fado bar",
+         "place"
+        ]
+       ]
+      },
+      {
+       "fact": "Ben and Tomas ate custard tarts every day in Lisbon.",
+       "q": [
+        "What did Ben eat in Lisbon?"
+       ],
+       "ents": [
+        [
+         "Ben",
+         "person"
+        ],
+        [
+         "Tomas",
+         "person"
+        ],
+        [
+         "Lisbon",
+         "place"
+        ],
+        [
+         "custard tarts",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t17",
+     "date": "2026-05-04",
+     "text": "Ana: Love that! Here is my latest piece from pottery class, a mug with a teal glaze.",
+     "facts": [
+      {
+       "fact": "Ana made a mug with a teal glaze in her pottery class.",
+       "q": [
+        "What has Ana made in pottery?",
+        "What are Ana's hobbies?"
+       ],
+       "ents": [
+        [
+         "Ana",
+         "person"
+        ],
+        [
+         "pottery class",
+         "activity"
+        ],
+        [
+         "mug",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t18",
+     "date": "2026-05-04",
+     "text": "Ben: That teal glaze is gorgeous, it looks like the sea in Lisbon.",
+     "facts": [
+      {
+       "fact": "Ana's teal mug glaze looks like the sea in Lisbon to Ben.",
+       "q": [
+        "What does Ben think of Ana's mug?"
+       ],
+       "ents": [
+        [
+         "Ana",
+         "person"
+        ],
+        [
+         "Ben",
+         "person"
+        ],
+        [
+         "mug",
+         "thing"
+        ],
+        [
+         "Lisbon",
+         "place"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t19",
+     "date": "2026-05-04",
+     "text": "Ana: Thanks! How's the knee before the race?"
+    },
+    {
+     "id": "t20",
+     "date": "2026-05-04",
+     "text": "Ben: Much better after three sessions with the physio on Elm Street. The race is on the 24th.",
+     "facts": [
+      {
+       "fact": "Ben's knee is much better after three sessions with the physiotherapist on Elm Street.",
+       "q": [
+        "How is Ben's knee?",
+        "Did Ben see a physiotherapist?"
+       ],
+       "ents": [
+        [
+         "Ben",
+         "person"
+        ],
+        [
+         "knee",
+         "thing"
+        ],
+        [
+         "physiotherapist on Elm Street",
+         "person"
+        ]
+       ]
+      },
+      {
+       "fact": "The Harbour Half Marathon is on May 24.",
+       "when": "May 24",
+       "q": [
+        "When is Ben's race?",
+        "When is the Harbour Half Marathon?"
+       ],
+       "ents": [
+        [
+         "Harbour Half Marathon",
+         "event"
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "questions": [
+    {
+     "q": "What hobbies does Ana have?",
+     "evidence": [
+      "t2",
+      "t17"
+     ]
+    },
+    {
+     "q": "What does Lia like?",
+     "evidence": [
+      "t7",
+      "t14"
+     ]
+    },
+    {
+     "q": "Why is Ben running a half marathon?",
+     "evidence": [
+      "t3",
+      "t5"
+     ]
+    },
+    {
+     "q": "Where did Ben get his dog?",
+     "evidence": [
+      "t5"
+     ]
+    },
+    {
+     "q": "What did Ben do on his trip to see his brother?",
+     "evidence": [
+      "t15",
+      "t16"
+     ]
+    },
+    {
+     "q": "Who helped with Ben's knee?",
+     "evidence": [
+      "t11",
+      "t20"
+     ]
+    },
+    {
+     "q": "What are Ana's family's plans for the summer?",
+     "evidence": [
+      "t9"
+     ]
+    },
+    {
+     "q": "What is Ana's new job?",
+     "evidence": [
+      "t12"
+     ]
+    },
+    {
+     "q": "When is the Harbour Half Marathon?",
+     "evidence": [
+      "t3",
+      "t20"
+     ]
+    },
+    {
+     "q": "What has Ana made with clay?",
+     "evidence": [
+      "t2",
+      "t17"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dana-omar",
+   "turns": [
+    {
+     "id": "t1",
+     "date": "2026-02-09",
+     "text": "Omar: Morning Dana! Did you hear back about the Halifax position?"
+    },
+    {
+     "id": "t2",
+     "date": "2026-02-09",
+     "text": "Dana: I did, I got it! I'm moving to Halifax at the end of March to work at the aquarium.",
+     "facts": [
+      {
+       "fact": "Dana got a job at the aquarium in Halifax.",
+       "q": [
+        "Did Dana get the Halifax position?",
+        "Where does Dana work?"
+       ],
+       "ents": [
+        [
+         "Dana",
+         "person"
+        ],
+        [
+         "aquarium",
+         "organization"
+        ],
+        [
+         "Halifax",
+         "place"
+        ]
+       ]
+      },
+      {
+       "fact": "Dana is moving to Halifax at the end of March.",
+       "when": "end of March",
+       "q": [
+        "When is Dana moving?",
+        "Where is Dana moving to?"
+       ],
+       "ents": [
+        [
+         "Dana",
+         "person"
+        ],
+        [
+         "Halifax",
+         "place"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t3",
+     "date": "2026-02-09",
+     "text": "Omar: Amazing! The marine biology degree finally pays off.",
+     "facts": [
+      {
+       "fact": "Dana has a marine biology degree.",
+       "q": [
+        "What did Dana study?"
+       ],
+       "ents": [
+        [
+         "Dana",
+         "person"
+        ],
+        [
+         "marine biology",
+         "topic"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t4",
+     "date": "2026-02-09",
+     "text": "Dana: Ha, yes. The hard part is finding a flat that allows cats, because Miso comes with me.",
+     "facts": [
+      {
+       "fact": "Dana needs a flat in Halifax that allows cats because her cat Miso is moving with her.",
+       "q": [
+        "Why does Dana need a pet-friendly flat?",
+        "Does Dana have a pet?"
+       ],
+       "ents": [
+        [
+         "Dana",
+         "person"
+        ],
+        [
+         "Miso",
+         "thing"
+        ],
+        [
+         "Halifax",
+         "place"
+        ],
+        [
+         "flat",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t5",
+     "date": "2026-02-09",
+     "text": "Omar: My sister Noor lived in Halifax for years, I'll ask her about neighbourhoods.",
+     "facts": [
+      {
+       "fact": "Omar's sister Noor lived in Halifax for years.",
+       "q": [
+        "Who is Noor?",
+        "Who knows Halifax?"
+       ],
+       "ents": [
+        [
+         "Omar",
+         "person"
+        ],
+        [
+         "Noor",
+         "person"
+        ],
+        [
+         "Halifax",
+         "place"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t6",
+     "date": "2026-02-23",
+     "text": "Omar: Noor says the North End is lovely and pet-friendly. Also, her wedding is set for June 14th in Montreal!",
+     "facts": [
+      {
+       "fact": "Noor recommends Halifax's North End as lovely and pet-friendly.",
+       "q": [
+        "Which Halifax neighbourhood is pet-friendly?",
+        "Where should Dana live in Halifax?"
+       ],
+       "ents": [
+        [
+         "Noor",
+         "person"
+        ],
+        [
+         "North End",
+         "place"
+        ],
+        [
+         "Halifax",
+         "place"
+        ]
+       ]
+      },
+      {
+       "fact": "Omar's sister Noor is getting married on June 14 in Montreal.",
+       "when": "June 14",
+       "q": [
+        "When is Noor's wedding?",
+        "Where is Noor's wedding?"
+       ],
+       "ents": [
+        [
+         "Noor",
+         "person"
+        ],
+        [
+         "Omar",
+         "person"
+        ],
+        [
+         "wedding",
+         "event"
+        ],
+        [
+         "Montreal",
+         "place"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t7",
+     "date": "2026-02-23",
+     "text": "Dana: Congrats to her! Are you giving a speech?"
+    },
+    {
+     "id": "t8",
+     "date": "2026-02-23",
+     "text": "Omar: I'm baking the wedding cake instead, a three-tier lemon cake with lavender.",
+     "facts": [
+      {
+       "fact": "Omar is baking a three-tier lemon and lavender cake for Noor's wedding.",
+       "q": [
+        "What is Omar doing for Noor's wedding?",
+        "Is Omar giving a speech at the wedding?"
+       ],
+       "ents": [
+        [
+         "Omar",
+         "person"
+        ],
+        [
+         "Noor",
+         "person"
+        ],
+        [
+         "wedding",
+         "event"
+        ],
+        [
+         "cake",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t9",
+     "date": "2026-02-23",
+     "text": "Dana: You and your baking! Are you still thinking about opening a bakery?"
+    },
+    {
+     "id": "t10",
+     "date": "2026-02-23",
+     "text": "Omar: Yes, I'm saving up. The plan is a small sourdough bakery by next year.",
+     "facts": [
+      {
+       "fact": "Omar is saving up to open a small sourdough bakery by next year.",
+       "when": "next year",
+       "q": [
+        "Is Omar opening a bakery?",
+        "What are Omar's plans?"
+       ],
+       "ents": [
+        [
+         "Omar",
+         "person"
+        ],
+        [
+         "sourdough bakery",
+         "organization"
+        ],
+        [
+         "baking",
+         "activity"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t11",
+     "date": "2026-03-23",
+     "text": "Dana: Last box packed. I'm also starting violin lessons in Halifax, something I've wanted since I was a kid.",
+     "facts": [
+      {
+       "fact": "Dana is starting violin lessons in Halifax.",
+       "q": [
+        "What is Dana learning?",
+        "What new hobby is Dana starting?"
+       ],
+       "ents": [
+        [
+         "Dana",
+         "person"
+        ],
+        [
+         "violin",
+         "activity"
+        ],
+        [
+         "Halifax",
+         "place"
+        ]
+       ]
+      },
+      {
+       "fact": "Dana has wanted to learn the violin since she was a child.",
+       "q": [
+        "Why is Dana taking violin lessons?"
+       ],
+       "ents": [
+        [
+         "Dana",
+         "person"
+        ],
+        [
+         "violin",
+         "activity"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t12",
+     "date": "2026-03-23",
+     "text": "Omar: That's wonderful. My tomato seedlings are finally sprouting on the windowsill.",
+     "facts": [
+      {
+       "fact": "Omar's tomato seedlings are sprouting on his windowsill.",
+       "q": [
+        "What is Omar growing?",
+        "How is Omar's garden?"
+       ],
+       "ents": [
+        [
+         "Omar",
+         "person"
+        ],
+        [
+         "tomatoes",
+         "thing"
+        ],
+        [
+         "gardening",
+         "activity"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t13",
+     "date": "2026-03-23",
+     "text": "Dana: Send me photos when they grow!"
+    },
+    {
+     "id": "t14",
+     "date": "2026-04-20",
+     "text": "Dana: Halifax update: the aquarium put me in charge of the seal rescue program.",
+     "facts": [
+      {
+       "fact": "Dana is in charge of the seal rescue program at the Halifax aquarium.",
+       "q": [
+        "What does Dana do at the aquarium?",
+        "What is Dana's role at work?"
+       ],
+       "ents": [
+        [
+         "Dana",
+         "person"
+        ],
+        [
+         "aquarium",
+         "organization"
+        ],
+        [
+         "seal rescue program",
+         "activity"
+        ],
+        [
+         "Halifax",
+         "place"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t15",
+     "date": "2026-04-20",
+     "text": "Omar: Seals! That must be the best job ever."
+    },
+    {
+     "id": "t16",
+     "date": "2026-04-20",
+     "text": "Dana: It is. And Miso loves the new flat in the North End, she sits in the window all day.",
+     "facts": [
+      {
+       "fact": "Dana's cat Miso loves their new flat in Halifax's North End.",
+       "q": [
+        "Where does Dana live now?",
+        "How is Miso settling in?"
+       ],
+       "ents": [
+        [
+         "Dana",
+         "person"
+        ],
+        [
+         "Miso",
+         "thing"
+        ],
+        [
+         "North End",
+         "place"
+        ],
+        [
+         "flat",
+         "thing"
+        ]
+       ]
+      },
+      {
+       "fact": "Miso sits in the window of the new flat all day.",
+       "q": [
+        "What does Miso do all day?"
+       ],
+       "ents": [
+        [
+         "Miso",
+         "thing"
+        ],
+        [
+         "flat",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t17",
+     "date": "2026-04-20",
+     "text": "Omar: I tested the cake recipe for Noor last weekend, the lavender was too strong so I'm halving it.",
+     "facts": [
+      {
+       "fact": "Omar tested the wedding cake recipe for Noor last weekend.",
+       "when": "last weekend",
+       "q": [
+        "Has Omar tried the wedding cake recipe?",
+        "What did Omar do last weekend?"
+       ],
+       "ents": [
+        [
+         "Omar",
+         "person"
+        ],
+        [
+         "Noor",
+         "person"
+        ],
+        [
+         "cake",
+         "thing"
+        ],
+        [
+         "wedding",
+         "event"
+        ]
+       ]
+      },
+      {
+       "fact": "Omar is halving the lavender in Noor's wedding cake because it tasted too strong.",
+       "q": [
+        "How is Omar changing the wedding cake?"
+       ],
+       "ents": [
+        [
+         "Omar",
+         "person"
+        ],
+        [
+         "cake",
+         "thing"
+        ],
+        [
+         "lavender",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "questions": [
+    {
+     "q": "What does Dana do for work?",
+     "evidence": [
+      "t2",
+      "t14"
+     ]
+    },
+    {
+     "q": "Where does Dana live now?",
+     "evidence": [
+      "t2",
+      "t16"
+     ]
+    },
+    {
+     "q": "What is Omar making for his sister's wedding?",
+     "evidence": [
+      "t8",
+      "t17"
+     ]
+    },
+    {
+     "q": "What are Omar's long-term plans?",
+     "evidence": [
+      "t10"
+     ]
+    },
+    {
+     "q": "Why did Dana need a pet-friendly flat?",
+     "evidence": [
+      "t4"
+     ]
+    },
+    {
+     "q": "What instrument is Dana learning?",
+     "evidence": [
+      "t11"
+     ]
+    },
+    {
+     "q": "When and where is Noor getting married?",
+     "evidence": [
+      "t6"
+     ]
+    },
+    {
+     "q": "What did Omar do in April 2026?",
+     "evidence": [
+      "t17"
+     ]
+    },
+    {
+     "q": "What is Omar growing?",
+     "evidence": [
+      "t12"
+     ]
+    },
+    {
+     "q": "Tell me about Dana's cat.",
+     "evidence": [
+      "t4",
+      "t16"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "kim-raj",
+   "turns": [
+    {
+     "id": "t1",
+     "date": "2026-01-12",
+     "text": "Kim: Raj! How's the bird app going?"
+    },
+    {
+     "id": "t2",
+     "date": "2026-01-12",
+     "text": "Raj: Slowly. FeatherLog can now recognise 40 species from their songs. I demo it to investors on Friday.",
+     "facts": [
+      {
+       "fact": "Raj's bird app FeatherLog can recognise 40 bird species from their songs.",
+       "q": [
+        "How is Raj's bird app going?",
+        "What can FeatherLog do?"
+       ],
+       "ents": [
+        [
+         "Raj",
+         "person"
+        ],
+        [
+         "FeatherLog",
+         "thing"
+        ],
+        [
+         "birds",
+         "topic"
+        ]
+       ]
+      },
+      {
+       "fact": "Raj is demoing FeatherLog to investors on Friday.",
+       "when": "on Friday",
+       "q": [
+        "When is Raj's investor demo?"
+       ],
+       "ents": [
+        [
+         "Raj",
+         "person"
+        ],
+        [
+         "FeatherLog",
+         "thing"
+        ],
+        [
+         "investors",
+         "person"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t3",
+     "date": "2026-01-12",
+     "text": "Kim: Good luck! I adopted a kitten on Sunday, a ginger one named Biscuit.",
+     "facts": [
+      {
+       "fact": "Kim adopted a ginger kitten named Biscuit on Sunday.",
+       "when": "on Sunday",
+       "q": [
+        "Does Kim have a pet?",
+        "Who is Biscuit?"
+       ],
+       "ents": [
+        [
+         "Kim",
+         "person"
+        ],
+        [
+         "Biscuit",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t4",
+     "date": "2026-01-12",
+     "text": "Raj: Biscuit! Perfect name for a ginger cat."
+    },
+    {
+     "id": "t5",
+     "date": "2026-01-12",
+     "text": "Kim: I'm cooking my grandmother Hana's dumpling recipe tonight, it's the only thing that cures my winter blues.",
+     "facts": [
+      {
+       "fact": "Kim is cooking her grandmother Hana's dumpling recipe tonight.",
+       "when": "tonight",
+       "q": [
+        "What is Kim cooking?",
+        "What recipes does Kim have from her family?"
+       ],
+       "ents": [
+        [
+         "Kim",
+         "person"
+        ],
+        [
+         "Hana",
+         "person"
+        ],
+        [
+         "dumplings",
+         "thing"
+        ]
+       ]
+      },
+      {
+       "fact": "Kim's grandmother Hana's dumplings cure Kim's winter blues.",
+       "q": [
+        "What cheers Kim up in winter?"
+       ],
+       "ents": [
+        [
+         "Kim",
+         "person"
+        ],
+        [
+         "Hana",
+         "person"
+        ],
+        [
+         "dumplings",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t6",
+     "date": "2026-02-02",
+     "text": "Raj: The demo went well, two investors want a follow-up. But I twisted my ankle on a hike at Mount Seymour.",
+     "facts": [
+      {
+       "fact": "Two investors want a follow-up after Raj's FeatherLog demo went well.",
+       "q": [
+        "How did Raj's demo go?",
+        "How is Raj's app doing?"
+       ],
+       "ents": [
+        [
+         "Raj",
+         "person"
+        ],
+        [
+         "FeatherLog",
+         "thing"
+        ],
+        [
+         "investors",
+         "person"
+        ]
+       ]
+      },
+      {
+       "fact": "Raj twisted his ankle on a hike at Mount Seymour.",
+       "q": [
+        "How did Raj get hurt?",
+        "Has Raj been injured?"
+       ],
+       "ents": [
+        [
+         "Raj",
+         "person"
+        ],
+        [
+         "ankle",
+         "thing"
+        ],
+        [
+         "Mount Seymour",
+         "place"
+        ],
+        [
+         "hiking",
+         "activity"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t7",
+     "date": "2026-02-02",
+     "text": "Kim: Ouch. Biscuit knocked over my sourdough starter this morning, so we're even on bad luck.",
+     "facts": [
+      {
+       "fact": "Kim's kitten Biscuit knocked over Kim's sourdough starter this morning.",
+       "when": "this morning",
+       "q": [
+        "What did Biscuit do?",
+        "What bad luck did Kim have?"
+       ],
+       "ents": [
+        [
+         "Kim",
+         "person"
+        ],
+        [
+         "Biscuit",
+         "thing"
+        ],
+        [
+         "sourdough starter",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t8",
+     "date": "2026-02-02",
+     "text": "Raj: Ha! Are you still doing the 10K in April?"
+    },
+    {
+     "id": "t9",
+     "date": "2026-02-02",
+     "text": "Kim: Yes, the Cherry Blossom 10K on April 12th. I'm running it with my coworker Leo.",
+     "facts": [
+      {
+       "fact": "Kim is running the Cherry Blossom 10K on April 12 with her coworker Leo.",
+       "when": "April 12",
+       "q": [
+        "Is Kim still doing the 10K in April?",
+        "Who is Kim running with?"
+       ],
+       "ents": [
+        [
+         "Kim",
+         "person"
+        ],
+        [
+         "Cherry Blossom 10K",
+         "event"
+        ],
+        [
+         "Leo",
+         "person"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t10",
+     "date": "2026-03-09",
+     "text": "Raj: Ankle's healed. I spotted a pileated woodpecker on Saturday and FeatherLog identified it instantly.",
+     "facts": [
+      {
+       "fact": "Raj's ankle has healed.",
+       "q": [
+        "How is Raj's ankle?"
+       ],
+       "ents": [
+        [
+         "Raj",
+         "person"
+        ],
+        [
+         "ankle",
+         "thing"
+        ]
+       ]
+      },
+      {
+       "fact": "Raj spotted a pileated woodpecker on Saturday and FeatherLog identified it instantly.",
+       "when": "on Saturday",
+       "q": [
+        "What birds has Raj seen?",
+        "Does FeatherLog work?"
+       ],
+       "ents": [
+        [
+         "Raj",
+         "person"
+        ],
+        [
+         "pileated woodpecker",
+         "thing"
+        ],
+        [
+         "FeatherLog",
+         "thing"
+        ],
+        [
+         "birds",
+         "topic"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t11",
+     "date": "2026-03-09",
+     "text": "Kim: So cool. Leo and I did a 9K practice run yesterday along the seawall.",
+     "facts": [
+      {
+       "fact": "Kim and Leo did a 9 kilometre practice run along the seawall yesterday.",
+       "when": "yesterday",
+       "q": [
+        "How is Kim's race training going?",
+        "What did Kim do with Leo?"
+       ],
+       "ents": [
+        [
+         "Kim",
+         "person"
+        ],
+        [
+         "Leo",
+         "person"
+        ],
+        [
+         "seawall",
+         "place"
+        ],
+        [
+         "running",
+         "activity"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t12",
+     "date": "2026-03-09",
+     "text": "Raj: Nice! Also my investors signed, FeatherLog is funded for a year!",
+     "facts": [
+      {
+       "fact": "Raj's investors signed and FeatherLog is funded for a year.",
+       "q": [
+        "Did Raj get funding?",
+        "How is Raj's app doing?"
+       ],
+       "ents": [
+        [
+         "Raj",
+         "person"
+        ],
+        [
+         "FeatherLog",
+         "thing"
+        ],
+        [
+         "investors",
+         "person"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t13",
+     "date": "2026-03-09",
+     "text": "Kim: Congrats!! Grandma Hana is visiting next week, I'll finally learn her kimchi recipe too.",
+     "facts": [
+      {
+       "fact": "Kim's grandmother Hana is visiting next week.",
+       "when": "next week",
+       "q": [
+        "Who is visiting Kim?"
+       ],
+       "ents": [
+        [
+         "Kim",
+         "person"
+        ],
+        [
+         "Hana",
+         "person"
+        ]
+       ]
+      },
+      {
+       "fact": "Kim will learn her grandmother Hana's kimchi recipe.",
+       "q": [
+        "What will Kim learn from Hana?",
+        "What recipes does Kim have from her family?"
+       ],
+       "ents": [
+        [
+         "Kim",
+         "person"
+        ],
+        [
+         "Hana",
+         "person"
+        ],
+        [
+         "kimchi",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "questions": [
+    {
+     "q": "How has Raj's startup progressed?",
+     "evidence": [
+      "t2",
+      "t6",
+      "t12"
+     ]
+    },
+    {
+     "q": "What happened with Kim's kitten?",
+     "evidence": [
+      "t3",
+      "t7"
+     ]
+    },
+    {
+     "q": "Which of her grandmother's dishes does Kim cook?",
+     "evidence": [
+      "t5",
+      "t13"
+     ]
+    },
+    {
+     "q": "What injuries has Raj had?",
+     "evidence": [
+      "t6",
+      "t10"
+     ]
+    },
+    {
+     "q": "Who is Kim running the race with?",
+     "evidence": [
+      "t9",
+      "t11"
+     ]
+    },
+    {
+     "q": "What birds has Raj seen?",
+     "evidence": [
+      "t10"
+     ]
+    },
+    {
+     "q": "What did Kim do on March 8, 2026?",
+     "evidence": [
+      "t11"
+     ]
+    },
+    {
+     "q": "Who is Leo?",
+     "evidence": [
+      "t9",
+      "t11"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "others",
+   "turns": [
+    {
+     "id": "n1",
+     "date": "2026-01-05",
+     "text": "Sara: Ben, I signed up for the Harbour 5K, the short race on the same weekend as your half.",
+     "facts": [
+      {
+       "fact": "Sara signed up for the Harbour 5K, which is on the same weekend as Ben's half marathon.",
+       "q": [
+        "What race is Sara doing?"
+       ],
+       "ents": [
+        [
+         "Sara",
+         "person"
+        ],
+        [
+         "Harbour 5K",
+         "event"
+        ],
+        [
+         "Ben",
+         "person"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n2",
+     "date": "2026-01-05",
+     "text": "Ben: Nice! I'm taking Pepper to the vet for his vaccinations on Friday.",
+     "facts": [
+      {
+       "fact": "Ben is taking his dog Pepper to the vet for vaccinations on Friday.",
+       "q": [
+        "When is Pepper's vet visit?"
+       ],
+       "ents": [
+        [
+         "Ben",
+         "person"
+        ],
+        [
+         "Pepper",
+         "thing"
+        ],
+        [
+         "vet",
+         "place"
+        ]
+       ],
+       "when": "on Friday"
+      }
+     ]
+    },
+    {
+     "id": "n3",
+     "date": "2026-01-05",
+     "text": "Sara: My neighbour has a beagle too, it howls at every delivery truck.",
+     "facts": [
+      {
+       "fact": "Sara's neighbour has a beagle that howls at delivery trucks.",
+       "q": [
+        "Whose dog howls at trucks?"
+       ],
+       "ents": [
+        [
+         "Sara",
+         "person"
+        ],
+        [
+         "beagle",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n4",
+     "date": "2026-01-19",
+     "text": "Ben: I tried a pottery wheel once at a work retreat, total disaster.",
+     "facts": [
+      {
+       "fact": "Ben tried a pottery wheel at a work retreat and it went badly.",
+       "q": [
+        "Has Ben ever done pottery?"
+       ],
+       "ents": [
+        [
+         "Ben",
+         "person"
+        ],
+        [
+         "pottery",
+         "activity"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n5",
+     "date": "2026-01-19",
+     "text": "Sara: My sister paints watercolour landscapes every Sunday morning.",
+     "facts": [
+      {
+       "fact": "Sara's sister paints watercolour landscapes every Sunday morning.",
+       "q": [
+        "What does Sara's sister do on Sundays?"
+       ],
+       "ents": [
+        [
+         "Sara",
+         "person"
+        ],
+        [
+         "sister",
+         "person"
+        ],
+        [
+         "painting",
+         "activity"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n6",
+     "date": "2026-01-19",
+     "text": "Ben: The city library is hiring, Ana mentioned she might apply.",
+     "facts": [
+      {
+       "fact": "The city library is hiring and Ana said she might apply.",
+       "q": [
+        "Is the city library hiring?"
+       ],
+       "ents": [
+        [
+         "city library",
+         "organization"
+        ],
+        [
+         "Ana",
+         "person"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n7",
+     "date": "2026-02-16",
+     "text": "Sara: I've started learning Portuguese with an app, twenty minutes a day.",
+     "facts": [
+      {
+       "fact": "Sara is learning Portuguese with an app for twenty minutes a day.",
+       "q": [
+        "What language is Sara learning?"
+       ],
+       "ents": [
+        [
+         "Sara",
+         "person"
+        ],
+        [
+         "Portuguese",
+         "topic"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n8",
+     "date": "2026-02-16",
+     "text": "Ben: Tomas says Lisbon trams are packed in summer, so I'll walk everywhere.",
+     "facts": [
+      {
+       "fact": "Tomas says the Lisbon trams are crowded in summer.",
+       "q": [
+        "What are Lisbon trams like?"
+       ],
+       "ents": [
+        [
+         "Tomas",
+         "person"
+        ],
+        [
+         "Lisbon",
+         "place"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n9",
+     "date": "2026-02-16",
+     "text": "Sara: My physio told me to stretch my hamstrings before every run.",
+     "facts": [
+      {
+       "fact": "Sara's physiotherapist told her to stretch her hamstrings before every run.",
+       "q": [
+        "What did Sara's physio advise?"
+       ],
+       "ents": [
+        [
+         "Sara",
+         "person"
+        ],
+        [
+         "physiotherapist",
+         "person"
+        ],
+        [
+         "running",
+         "activity"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n10",
+     "date": "2026-03-30",
+     "text": "Ben: Pepper chewed through his lead at the park yesterday.",
+     "facts": [
+      {
+       "fact": "Ben's dog Pepper chewed through his lead at the park yesterday.",
+       "q": [
+        "What did Pepper chew?"
+       ],
+       "ents": [
+        [
+         "Pepper",
+         "thing"
+        ],
+        [
+         "Ben",
+         "person"
+        ],
+        [
+         "park",
+         "place"
+        ]
+       ],
+       "when": "yesterday"
+      }
+     ]
+    },
+    {
+     "id": "n11",
+     "date": "2026-03-30",
+     "text": "Sara: I baked banana bread for the office, it vanished in an hour.",
+     "facts": [
+      {
+       "fact": "Sara baked banana bread for the office.",
+       "q": [
+        "What did Sara bake?"
+       ],
+       "ents": [
+        [
+         "Sara",
+         "person"
+        ],
+        [
+         "banana bread",
+         "thing"
+        ],
+        [
+         "baking",
+         "activity"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n12",
+     "date": "2026-03-30",
+     "text": "Ben: I've been reading a history of the Portuguese empire before the trip.",
+     "facts": [
+      {
+       "fact": "Ben is reading a history of the Portuguese empire before his trip.",
+       "q": [
+        "What is Ben reading?"
+       ],
+       "ents": [
+        [
+         "Ben",
+         "person"
+        ],
+        [
+         "Portuguese empire",
+         "topic"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n13",
+     "date": "2026-01-26",
+     "text": "Noor: Omar, the venue in Montreal wants a final guest count by May.",
+     "facts": [
+      {
+       "fact": "Noor's wedding venue in Montreal needs a final guest count by May.",
+       "q": [
+        "When is the guest count due?"
+       ],
+       "ents": [
+        [
+         "Noor",
+         "person"
+        ],
+        [
+         "venue",
+         "place"
+        ],
+        [
+         "Montreal",
+         "place"
+        ]
+       ],
+       "when": "by May"
+      }
+     ]
+    },
+    {
+     "id": "n14",
+     "date": "2026-01-26",
+     "text": "Omar: I'll send it. I'm also trying a rye sourdough this weekend.",
+     "facts": [
+      {
+       "fact": "Omar is baking a rye sourdough this weekend.",
+       "q": [
+        "What is Omar baking this weekend?"
+       ],
+       "ents": [
+        [
+         "Omar",
+         "person"
+        ],
+        [
+         "rye sourdough",
+         "thing"
+        ],
+        [
+         "baking",
+         "activity"
+        ]
+       ],
+       "when": "this weekend"
+      }
+     ]
+    },
+    {
+     "id": "n15",
+     "date": "2026-01-26",
+     "text": "Noor: Our cousin Faris is flying in from Amman for the wedding.",
+     "facts": [
+      {
+       "fact": "Noor's cousin Faris is flying in from Amman for the wedding.",
+       "q": [
+        "Who is coming from Amman?"
+       ],
+       "ents": [
+        [
+         "Faris",
+         "person"
+        ],
+        [
+         "Noor",
+         "person"
+        ],
+        [
+         "Amman",
+         "place"
+        ],
+        [
+         "wedding",
+         "event"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n16",
+     "date": "2026-03-02",
+     "text": "Omar: The farmers market wants me to sell bread at a stall on Saturdays.",
+     "facts": [
+      {
+       "fact": "The farmers market invited Omar to sell bread at a stall on Saturdays.",
+       "q": [
+        "Where could Omar sell his bread?"
+       ],
+       "ents": [
+        [
+         "Omar",
+         "person"
+        ],
+        [
+         "farmers market",
+         "place"
+        ],
+        [
+         "bread",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n17",
+     "date": "2026-03-02",
+     "text": "Noor: Dana's aquarium posted a video of a seal pup, it went viral.",
+     "facts": [
+      {
+       "fact": "The Halifax aquarium's video of a seal pup went viral.",
+       "q": [
+        "What went viral?"
+       ],
+       "ents": [
+        [
+         "aquarium",
+         "organization"
+        ],
+        [
+         "seal pup",
+         "thing"
+        ],
+        [
+         "Halifax",
+         "place"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n18",
+     "date": "2026-03-02",
+     "text": "Omar: My balcony gets full sun, perfect for peppers and basil.",
+     "facts": [
+      {
+       "fact": "Omar's balcony gets full sun, which suits peppers and basil.",
+       "q": [
+        "Where does Omar grow plants?"
+       ],
+       "ents": [
+        [
+         "Omar",
+         "person"
+        ],
+        [
+         "balcony",
+         "place"
+        ],
+        [
+         "gardening",
+         "activity"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n19",
+     "date": "2026-04-13",
+     "text": "Noor: We picked a jazz trio for the reception.",
+     "facts": [
+      {
+       "fact": "Noor chose a jazz trio for her wedding reception.",
+       "q": [
+        "What music is at Noor's wedding?"
+       ],
+       "ents": [
+        [
+         "Noor",
+         "person"
+        ],
+        [
+         "jazz trio",
+         "thing"
+        ],
+        [
+         "wedding",
+         "event"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n20",
+     "date": "2026-04-13",
+     "text": "Omar: Dana sent a photo of the harbour from her new office.",
+     "facts": [
+      {
+       "fact": "Dana sent Omar a photo of the Halifax harbour from her new office.",
+       "q": [
+        "What photo did Dana send?"
+       ],
+       "ents": [
+        [
+         "Dana",
+         "person"
+        ],
+        [
+         "Omar",
+         "person"
+        ],
+        [
+         "harbour",
+         "place"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n21",
+     "date": "2026-04-13",
+     "text": "Noor: My dress fitting is next Tuesday.",
+     "facts": [
+      {
+       "fact": "Noor's wedding dress fitting is next Tuesday.",
+       "q": [
+        "When is Noor's dress fitting?"
+       ],
+       "ents": [
+        [
+         "Noor",
+         "person"
+        ],
+        [
+         "dress",
+         "thing"
+        ],
+        [
+         "wedding",
+         "event"
+        ]
+       ],
+       "when": "next Tuesday"
+      }
+     ]
+    },
+    {
+     "id": "n22",
+     "date": "2026-01-20",
+     "text": "Leo: Kim, the office is starting a running club on Wednesday evenings.",
+     "facts": [
+      {
+       "fact": "Kim and Leo's office is starting a running club on Wednesday evenings.",
+       "q": [
+        "When does the office running club meet?"
+       ],
+       "ents": [
+        [
+         "Leo",
+         "person"
+        ],
+        [
+         "Kim",
+         "person"
+        ],
+        [
+         "running club",
+         "activity"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n23",
+     "date": "2026-01-20",
+     "text": "Kim: Count me in. Biscuit has started sleeping on my keyboard.",
+     "facts": [
+      {
+       "fact": "Kim's kitten Biscuit sleeps on Kim's keyboard.",
+       "q": [
+        "Where does Biscuit sleep?"
+       ],
+       "ents": [
+        [
+         "Kim",
+         "person"
+        ],
+        [
+         "Biscuit",
+         "thing"
+        ],
+        [
+         "keyboard",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n24",
+     "date": "2026-01-20",
+     "text": "Leo: My partner is a vet, ask her anything about kittens.",
+     "facts": [
+      {
+       "fact": "Leo's partner is a veterinarian.",
+       "q": [
+        "Who is a vet?"
+       ],
+       "ents": [
+        [
+         "Leo",
+         "person"
+        ],
+        [
+         "partner",
+         "person"
+        ],
+        [
+         "vet",
+         "topic"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n25",
+     "date": "2026-02-10",
+     "text": "Kim: My grandmother Hana grew up in Busan and still writes me letters.",
+     "facts": [
+      {
+       "fact": "Kim's grandmother Hana grew up in Busan.",
+       "q": [
+        "Where is Hana from?"
+       ],
+       "ents": [
+        [
+         "Hana",
+         "person"
+        ],
+        [
+         "Kim",
+         "person"
+        ],
+        [
+         "Busan",
+         "place"
+        ]
+       ]
+      },
+      {
+       "fact": "Kim's grandmother Hana still writes letters to Kim.",
+       "q": [
+        "How does Hana keep in touch?"
+       ],
+       "ents": [
+        [
+         "Hana",
+         "person"
+        ],
+        [
+         "Kim",
+         "person"
+        ],
+        [
+         "letters",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n26",
+     "date": "2026-02-10",
+     "text": "Leo: I tried a birdwatching walk at Stanley Park last month, saw herons.",
+     "facts": [
+      {
+       "fact": "Leo saw herons on a birdwatching walk at Stanley Park last month.",
+       "q": [
+        "What birds did Leo see?"
+       ],
+       "ents": [
+        [
+         "Leo",
+         "person"
+        ],
+        [
+         "Stanley Park",
+         "place"
+        ],
+        [
+         "birds",
+         "topic"
+        ],
+        [
+         "herons",
+         "thing"
+        ]
+       ],
+       "when": "last month"
+      }
+     ]
+    },
+    {
+     "id": "n27",
+     "date": "2026-02-10",
+     "text": "Kim: Raj would love that, he's obsessed with birds.",
+     "facts": [
+      {
+       "fact": "Raj is obsessed with birds.",
+       "q": [
+        "Who loves birds?"
+       ],
+       "ents": [
+        [
+         "Raj",
+         "person"
+        ],
+        [
+         "birds",
+         "topic"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n28",
+     "date": "2026-03-16",
+     "text": "Leo: I bought new trail shoes, bright orange ones.",
+     "facts": [
+      {
+       "fact": "Leo bought bright orange trail running shoes.",
+       "q": [
+        "What shoes did Leo buy?"
+       ],
+       "ents": [
+        [
+         "Leo",
+         "person"
+        ],
+        [
+         "trail shoes",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n29",
+     "date": "2026-03-16",
+     "text": "Kim: I made kimchi fried rice with the last of the dumpling filling.",
+     "facts": [
+      {
+       "fact": "Kim made kimchi fried rice with leftover dumpling filling.",
+       "q": [
+        "What did Kim cook with leftovers?"
+       ],
+       "ents": [
+        [
+         "Kim",
+         "person"
+        ],
+        [
+         "kimchi fried rice",
+         "thing"
+        ],
+        [
+         "dumplings",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n30",
+     "date": "2026-03-16",
+     "text": "Leo: Raj's startup was in the business news this morning.",
+     "facts": [
+      {
+       "fact": "Raj's startup was in the business news.",
+       "q": [
+        "Was Raj in the news?"
+       ],
+       "ents": [
+        [
+         "Raj",
+         "person"
+        ],
+        [
+         "startup",
+         "organization"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n31",
+     "date": "2026-02-03",
+     "text": "Mia: Ana, can Lia come to the science fair at the library on Saturday?",
+     "facts": [
+      {
+       "fact": "There is a science fair at the library on Saturday.",
+       "q": [
+        "When is the science fair?"
+       ],
+       "ents": [
+        [
+         "science fair",
+         "event"
+        ],
+        [
+         "library",
+         "place"
+        ]
+       ],
+       "when": "on Saturday"
+      }
+     ]
+    },
+    {
+     "id": "n32",
+     "date": "2026-02-03",
+     "text": "Ana: She'd love that, she wants to show her robot that sorts Lego by colour.",
+     "facts": [
+      {
+       "fact": "Lia built a robot that sorts Lego bricks by colour.",
+       "q": [
+        "What robot did Lia build?"
+       ],
+       "ents": [
+        [
+         "Lia",
+         "person"
+        ],
+        [
+         "robot",
+         "thing"
+        ],
+        [
+         "Lego",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n33",
+     "date": "2026-02-03",
+     "text": "Mia: My son is into volcanoes this month, the kitchen is a baking soda disaster.",
+     "facts": [
+      {
+       "fact": "Mia's son is interested in volcanoes this month.",
+       "q": [
+        "What is Mia's son into?"
+       ],
+       "ents": [
+        [
+         "Mia",
+         "person"
+        ],
+        [
+         "son",
+         "person"
+        ],
+        [
+         "volcanoes",
+         "topic"
+        ]
+       ],
+       "when": "this month"
+      }
+     ]
+    },
+    {
+     "id": "n34",
+     "date": "2026-04-27",
+     "text": "Ana: My shoulder flared up again after carrying library books.",
+     "facts": [
+      {
+       "fact": "Ana's shoulder flared up again after she carried library books.",
+       "q": [
+        "How is Ana's shoulder?"
+       ],
+       "ents": [
+        [
+         "Ana",
+         "person"
+        ],
+        [
+         "shoulder",
+         "thing"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "n35",
+     "date": "2026-04-27",
+     "text": "Mia: We're camping at Lake Louise in August, want to join?",
+     "facts": [
+      {
+       "fact": "Mia's family is camping at Lake Louise in August.",
+       "q": [
+        "Where is Mia camping?"
+       ],
+       "ents": [
+        [
+         "Mia",
+         "person"
+        ],
+        [
+         "Lake Louise",
+         "place"
+        ],
+        [
+         "camping",
+         "activity"
+        ]
+       ],
+       "when": "in August"
+      }
+     ]
+    },
+    {
+     "id": "n36",
+     "date": "2026-04-27",
+     "text": "Ana: Maybe! Lia also wants to see the dinosaur exhibit at the Royal Tyrrell Museum.",
+     "facts": [
+      {
+       "fact": "Lia wants to see the dinosaur exhibit at the Royal Tyrrell Museum.",
+       "q": [
+        "What museum does Lia want to visit?"
+       ],
+       "ents": [
+        [
+         "Lia",
+         "person"
+        ],
+        [
+         "Royal Tyrrell Museum",
+         "place"
+        ],
+        [
+         "dinosaurs",
+         "topic"
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "questions": []
+  }
+ ]
+}

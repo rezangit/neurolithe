@@ -63,7 +63,8 @@ pub struct DocumentEvent {
     pub text: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
-    /// Producer timestamp (informational; not interpreted).
+    /// Producer timestamp. Its day (an ISO date or date-time) links the
+    /// document to that period in the fact graph; otherwise not interpreted.
     #[serde(default)]
     pub ts: Option<String>,
 }
@@ -106,6 +107,43 @@ pub enum IngestOutcome {
 }
 
 /// Upserts documents into LTM (placement) + STM (one fact per `dataId`).
+/// Link a document's fact into the fact graph (see `domain::graph`): each
+/// tag as a topic it is tagged with (a year tag as that year), and the
+/// document's date as its period.
+pub fn link_document(
+    stm: &dyn MemoryRepository,
+    tenant: &TenantId,
+    fact_id: i64,
+    tags: &[String],
+    ts: Option<&str>,
+) -> Result<()> {
+    use crate::domain::graph::{TagLink, tag_link};
+    use crate::domain::when::normalize_edge_date;
+    for link in tags.iter().filter_map(|t| tag_link(t)) {
+        match link {
+            TagLink::Period(from, to) => {
+                stm.link_period(tenant, fact_id, &from, &to, REALITY_CCL)?
+            }
+            TagLink::Topic(name) => stm.link_entity(
+                tenant,
+                fact_id,
+                &crate::domain::ports::EntityLink {
+                    name,
+                    entity_type: "topic",
+                    relation: "tagged".into(),
+                    ccl: REALITY_CCL.into(),
+                    valid_from: None,
+                    valid_until: None,
+                },
+            )?,
+        }
+    }
+    if let Some(day) = ts.and_then(|ts| normalize_edge_date(ts.get(..10).unwrap_or(ts), false)) {
+        stm.link_period(tenant, fact_id, &day, &day, REALITY_CCL)?;
+    }
+    Ok(())
+}
+
 pub struct IngestionService {
     stm: Arc<dyn MemoryRepository>,
     ltm: Arc<dyn LtmRepository>,
@@ -226,8 +264,16 @@ impl IngestionService {
             context_key: None,
         };
         let had_fact = !self.stm.find_document_nodes(&document_id)?.is_empty();
-        self.stm
+        let fact_id = self
+            .stm
             .replace_document_node(&document_id, &node, &distillate.embedding)?;
+        link_document(
+            self.stm.as_ref(),
+            &self.tenant,
+            fact_id,
+            &tags,
+            event.ts.as_deref(),
+        )?;
 
         Ok(IngestOutcome::Ingested {
             data_id: document_id,
@@ -839,9 +885,13 @@ pub(crate) mod tests {
         h.svc.ingest(&v2).await.unwrap();
 
         assert_single_version(&h, "doc_t", "Same text.");
-        let export = h.stm.export_tenant(&h.tenant).unwrap();
-        assert!(export.contains("contract"), "{export}");
-        assert!(!export.contains("letter"), "old tag replaced: {export}");
+        let facts = h.stm.find_document_nodes("doc_t").unwrap();
+        assert_eq!(facts.len(), 1);
+        assert_eq!(
+            facts[0].payload["tags"],
+            json!(["contract"]),
+            "old tag replaced"
+        );
     }
 
     /// Crash after the LTM write, before the STM write: the redelivered event

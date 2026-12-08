@@ -228,16 +228,16 @@ mod tests {
         init_schema(&conn, 4).unwrap();
         let repo = SqliteMemoryRepository::new(conn);
         let q = repo
-            .store_episode(&turn("Melanie: Any fun plans for the summer?"))
+            .store_episode(&turn("Ben: Any plans for the spring?"))
             .unwrap();
         let a = repo
-            .store_episode(&turn("Caroline: Researching adoption agencies!"))
+            .store_episode(&turn("Ana: Looking at cooking schools!"))
             .unwrap();
         let e = [1.0, 0.0, 0.0, 0.0];
         let from_turn = repo
             .store_node(
                 &node(
-                    serde_json::json!({"fact": "Caroline is researching adoption agencies."}),
+                    serde_json::json!({"fact": "Ana is looking at cooking schools."}),
                     Some(a),
                 ),
                 &e,
@@ -257,7 +257,7 @@ mod tests {
         .unwrap();
         repo.store_node(
             &node(
-                serde_json::json!({"fact": "Caroline", "kind": "entity"}),
+                serde_json::json!({"fact": "Ana", "kind": "entity"}),
                 Some(q),
             ),
             &e,
@@ -288,7 +288,7 @@ mod tests {
         let inputs = chat.inputs.lock().unwrap();
         // The turn's call sees the question it replied to.
         assert!(
-            inputs[0].contains("Melanie: Any fun plans for the summer?"),
+            inputs[0].contains("Ben: Any plans for the spring?"),
             "{}",
             inputs[0]
         );
@@ -302,11 +302,11 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .find(|f| f["fact"] == "Caroline is researching adoption agencies.")
+            .find(|f| f["fact"] == "Ana is looking at cooking schools.")
             .unwrap();
         assert_eq!(
             caroline["questions"],
-            serde_json::json!(["What about Caroline is researching adoption agencies.?"])
+            serde_json::json!(["What about Ana is looking at cooking schools.?"])
         );
         // Support and relevance untouched.
         let ana = repo

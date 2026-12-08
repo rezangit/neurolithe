@@ -460,30 +460,44 @@ by someone asking about it.
             The input gives the message date, sometimes the earlier turns of the conversation (context \
 only), and the new message. Extract facts from the NEW MESSAGE only; use the earlier turns just to \
 understand it (who \"she\" is, what \"it\" or \"there\" refers to).
-            Extract everything worth remembering that the new message states: events and what \
-happened at them, plans, decisions, reasons, feelings, descriptions and details (names, places, \
-numbers, colours, titles, items), as well as preferences, relationships and identities. Skip \
-greetings, thanks and small talk that states nothing.
+            Extract everything worth remembering that the new message states or shows: events and what \
+happened at them, plans, decisions, reasons and purposes, feelings and opinions, descriptions and \
+details (names, places, numbers, colours, titles, items), preferences, relationships and identities.
+            A reply that reacts to something often states a fact about it. \"Love that green jacket! \
+Is it for hiking?\" says the jacket is green. \"That fundraiser sounds great, supporting the food \
+bank matters\" says what the fundraiser is for. \"What a cute drawing of a fox\" says what the \
+drawing shows. Record such a property, object, purpose or opinion as a fact about the thing reacted \
+to, and name whose opinion it is. Skip only a message with no content of its own: a bare question, a \
+greeting, thanks, or agreement that adds nothing (\"Wow!\", \"Why that one?\").
+            Never record the speech act itself (\"Ana asked Ben about his trip\", \"Ben told Ana about \
+his job\"): record what was said. When the new message answers an earlier question, the answer is \
+the fact, and the question belongs in its \"questions\".
             Write each fact as one self-contained sentence that makes sense on its own: name the people \
 involved (never \"I\", \"he\", \"she\" or \"they\"; the speaker is named before the colon in a \
 message such as \"Ana: ...\"), keep the specific details, and do not invent anything the message \
 does not say.
-            Do not record that someone asked, said or told something (\"Ana asked Ben about his trip\"): \
-a question states no fact. When the new message answers an earlier question, the answer is the fact, \
-and the question belongs in its \"questions\".
-            Time: keep a relative time expression in the fact as it was said (\"yesterday\", \"two \
-weekends ago\", \"last summer\") and copy it, word for word, into \"when\"; do not work out the \
-date yourself, it is added from the message date. Write a date the message gives in full as it is \
-given. \"when\" is null when the fact has no relative time expression.
-            For each fact, write 2 or 3 short questions it answers, as someone looking for it later \
-would ask them, in words other than the fact's own where you can: what it is about (\"What are \
-Ana's plans for the summer?\"), and why or how when the message says so. When the new message \
-replies to an earlier turn, include the question it replied to, rephrased to stand on its own.
-            For each fact, also extract its relationships to other entities with temporal bounds.
+            Time: when a fact has a time expression, relative (\"yesterday\", \"two weekends ago\", \
+\"last summer\") or absolute (\"in May\", \"June 14th\", \"2020\"), keep it in the fact as said \
+and copy it, word for word, into \"when\". Do not work out dates yourself: they are computed from \
+the message date. \"when\" is null when the fact has no time expression.
+            Questions: for each fact, write 2 or 3 short questions it answers, as someone looking for \
+it later would ask them. At least one asks at the level of the kind of thing the fact is: a plan, \
+hobby, preference, trait, reason, event, job, possession or relationship (\"What are Ana's \
+hobbies?\", \"What does Ben's son like?\", \"Why did Ana move?\"). One asks about its specifics, \
+in words other than the fact's own where you can. When the new message replies to an earlier turn, \
+include the question it replied to, rephrased to stand on its own. Never write a question that would \
+fit many unrelated facts (\"What did Ana share?\", \"What photo did Ben show?\").
+            Entities: in \"relationships\", list every person, place, organization, event, activity, \
+topic or thing the fact mentions, including who it is about. \"target_entity\" is its name, as \
+specific as the message allows (\"Riverside animal shelter\", \"Ana's son Leo\"), and the same name \
+every time for the same thing: a person by name when the name is known. \"type\" is one of person, \
+place, organization, event, activity, topic, thing. \"relation\" is a short verb phrase for how \
+the fact involves it (\"is about\", \"works at\", \"visited\"). \"valid_from\" and \
+\"valid_until\" are YYYY-MM-DD dates only when the message gives them, else null.
             The available Cognitive Context Layers (CCL) are:
 {}
             You MUST assign a valid 'ccl' to each fact and relationship based on these definitions.
-            Return format: {{\"facts\": [{{\"fact\": \"...\", \"ccl\": \"reality\", \"tags\": [...], \"questions\": [\"...\"], \"when\": \"... or null\", \"relationships\": [{{\"target_entity\": \"...\", \"relation\": \"WORKS_AT\", \"ccl\": \"reality\", \"valid_from\": \"YYYY-MM-DD or null\", \"valid_until\": \"YYYY-MM-DD or null\"}}]}}]}}
+            Return format: {{\"facts\": [{{\"fact\": \"...\", \"ccl\": \"reality\", \"tags\": [...], \"questions\": [\"...\"], \"when\": \"... or null\", \"relationships\": [{{\"target_entity\": \"...\", \"type\": \"person\", \"relation\": \"is about\", \"ccl\": \"reality\", \"valid_from\": null, \"valid_until\": null}}]}}]}}
             If no facts are present, return {{\"facts\": []}}.
             Output ONLY valid JSON.
         ", ccl_descriptions)
@@ -493,15 +507,17 @@ replies to an earlier turn, include the question it replied to, rephrased to sta
 const QUESTIONS_SYSTEM: &str = "You make stored facts findable. The input may give the \
 conversation turn the facts were taken from (with its date and earlier turns, for context), then \
 numbered facts. For each fact, write 2 or 3 short questions it answers, as someone looking for it \
-later would ask them, in words other than the fact's own where you can: what it is about, and why \
-or how when that is known. When the turn replies to an earlier question, include that question, \
-rephrased to stand on its own. Return ONLY JSON: {\"questions\": [[\"...\", \"...\"], ...]}, one \
-list per fact, in the facts' order.";
+later would ask them. At least one asks at the level of the kind of thing the fact is (a plan, \
+hobby, preference, trait, reason, event, job, possession or relationship: \"What are Ana's \
+hobbies?\"); one asks about its specifics, in words other than the fact's own where you can. When \
+the turn replies to an earlier question, include that question, rephrased to stand on its own. \
+Never write a question that would fit many unrelated facts (\"What did Ana share?\"). Return ONLY \
+JSON: {\"questions\": [[\"...\", \"...\"], ...]}, one list per fact, in the facts' order.";
 
 /// Parse `{"questions": [[...], ...]}` out of a model reply; a list that is
 /// not an array of strings reads as empty.
 fn parse_questions(json_text: &str) -> Result<Vec<Vec<String>>> {
-    let parsed: serde_json::Value = serde_json::from_str(json_text)
+    let parsed = first_json_value(json_text)
         .map_err(|e| anyhow!("model returned invalid JSON for fact questions: {e}"))?;
     let lists = parsed["questions"]
         .as_array()
@@ -531,9 +547,19 @@ fn ccl_description_prompt(ccl_name: &str, context: &str) -> String {
 
 const COMPRESS_SYSTEM: &str = "Compress the following conversation into a dense, factual summary. Preserve all key facts, decisions, and context. Remove filler and redundancy. Output only the summary text.";
 
+/// The first JSON value in a model reply, ignoring whatever follows it (a
+/// model sometimes adds a note, or a second object, after the JSON asked for).
+fn first_json_value(text: &str) -> serde_json::Result<serde_json::Value> {
+    let start = text.find(['{', '[']).unwrap_or(0);
+    serde_json::Deserializer::from_str(&text[start..])
+        .into_iter::<serde_json::Value>()
+        .next()
+        .unwrap_or_else(|| serde_json::from_str(""))
+}
+
 /// Parse `{"facts": [...]}` out of a model reply.
 fn parse_facts(json_text: &str) -> Result<Vec<ExtractedFact>> {
-    let parsed: serde_json::Value = serde_json::from_str(json_text)
+    let parsed = first_json_value(json_text)
         .map_err(|e| anyhow!("model returned invalid JSON for fact extraction: {e}"))?;
     Ok(serde_json::from_value(parsed["facts"].clone())?)
 }
@@ -1112,6 +1138,19 @@ mod tests {
 
     /// DEV-6: a reply where `}` precedes the first `{` used to panic on an
     /// out-of-order slice; now it's simply "no JSON object".
+    #[test]
+    fn text_after_the_json_is_ignored() {
+        let facts = parse_facts(
+            "{\"facts\": [{\"fact\": \"Ana paints.\", \"ccl\": \"reality\", \"tags\": [], \"relationships\": []}]}\n\n{\"note\": \"x\"} done",
+        )
+        .unwrap();
+        assert_eq!(facts.len(), 1);
+        assert_eq!(facts[0].fact, "Ana paints.");
+        assert!(parse_facts("no json here").is_err());
+        let q = parse_questions("{\"questions\": [[\"a?\"]]}\nNote: ok").unwrap();
+        assert_eq!(q, vec![vec!["a?"]]);
+    }
+
     #[test]
     fn parse_questions_is_lenient_per_list() {
         let q = parse_questions(r#"{"questions": [["a?", "b?"], null, ["c?", 3]]}"#).unwrap();

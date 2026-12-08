@@ -518,6 +518,13 @@ pub struct RetrievalConfig {
     /// query is above this (default unset = off). A call's `max_distance`
     /// overrides it.
     pub max_distance: Option<f64>,
+    /// Weight of the graph leg: facts linked to the people, places, things
+    /// and periods the query mentions (default 0.5; 0 = off). A call's
+    /// `graph` turns it off or on for that call.
+    pub graph_weight: f64,
+    /// The graph leg also follows the entities of this many top direct hits,
+    /// at half weight (default 0 = only what the query mentions).
+    pub graph_seed_hits: usize,
 }
 
 impl Default for RetrievalConfig {
@@ -533,6 +540,8 @@ impl Default for RetrievalConfig {
             dialogue_k: r.dialogue_k,
             passage_chars: r.passage_chars,
             max_distance: r.max_distance,
+            graph_weight: r.graph_weight,
+            graph_seed_hits: r.graph_seed_hits,
         }
     }
 }
@@ -550,6 +559,8 @@ impl RetrievalConfig {
             dialogue_k: self.dialogue_k,
             passage_chars: self.passage_chars,
             max_distance: self.max_distance,
+            graph_weight: self.graph_weight,
+            graph_seed_hits: self.graph_seed_hits,
         }
     }
 }

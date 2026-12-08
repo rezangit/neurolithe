@@ -22,6 +22,6 @@ are indexed by keyword and embedded with the fact, so the fact is found by
 questions asked in other words; recall returns the fact text only.
 
 ```json
-{"fact_text": "Ana is researching adoption agencies.",
- "questions": ["What are Ana's plans for the summer?", "Is Ana planning to adopt?"]}
+{"fact_text": "Ana is looking at cooking schools.",
+ "questions": ["What are Ana's plans for the spring?", "Is Ana planning to adopt?"]}
 ```

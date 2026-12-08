@@ -4,6 +4,20 @@ use crate::domain::models::{
 use anyhow::Result;
 use std::sync::Arc;
 
+/// A fact's link to an entity it mentions (see `domain::graph`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct EntityLink {
+    /// The entity's name as written.
+    pub name: String,
+    /// One of `domain::graph::ENTITY_TYPES`.
+    pub entity_type: &'static str,
+    /// How the fact involves it ("works at"); empty reads as "mentions".
+    pub relation: String,
+    pub ccl: String,
+    pub valid_from: Option<String>,
+    pub valid_until: Option<String>,
+}
+
 pub trait MemoryRepository {
     /// Store a CCL definition in the registry
     fn store_ccl_definition(&self, definition: &crate::domain::models::CclDefinition)
@@ -34,6 +48,30 @@ pub trait MemoryRepository {
 
     /// One stored dialogue turn, if it exists.
     fn get_episode(&self, episode_id: i64) -> Result<Option<Episode>>;
+
+    /// Every fact's text and the dialogue turn it was first taken from
+    /// (`None` for facts with no turn), entities and other graph anchors
+    /// left out. For evaluation: maps a recalled fact back to its turn.
+    fn fact_sources(&self, tenant_id: &TenantId) -> Result<Vec<(String, Option<i64>)>>;
+
+    /// The graph's size for a tenant: (entity and period nodes, edges).
+    fn graph_stats(&self, tenant_id: &TenantId) -> Result<(usize, usize)>;
+
+    /// Link a fact to an entity: the entity node with the same key (see
+    /// `domain::graph::entity_key`), created when new; one edge per
+    /// (fact, entity, relation).
+    fn link_entity(&self, tenant_id: &TenantId, fact_id: i64, link: &EntityLink) -> Result<()>;
+
+    /// Link a fact to the periods (months, or years for a long range) its
+    /// date range `from`..`to` (`YYYY-MM-DD`) falls in.
+    fn link_period(
+        &self,
+        tenant_id: &TenantId,
+        fact_id: i64,
+        from: &str,
+        to: &str,
+        ccl: &str,
+    ) -> Result<()>;
 
     /// Active plain facts with no questions yet (see `domain::fact_key`),
     /// oldest first: what `neurolithe enrich` backfills. Entities, turns,
@@ -320,16 +358,33 @@ where
     })
 }
 
+/// A date the model wrote as a string or a bare number (`2020`); anything
+/// else is none. A malformed date must not lose the whole extraction.
+fn loose_date<'de, D>(d: D) -> std::result::Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(match serde_json::Value::deserialize(d)? {
+        serde_json::Value::String(s) => Some(s),
+        serde_json::Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    })
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ExtractedRelationship {
     pub target_entity: String,
     pub relation: String,
     #[serde(default = "default_ccl")]
     pub ccl: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "loose_date")]
     pub valid_from: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "loose_date")]
     pub valid_until: Option<String>,
+    /// What kind of thing the target is (see `domain::graph::ENTITY_TYPES`);
+    /// missing or unknown reads as `thing`.
+    #[serde(default, rename = "type")]
+    pub entity_type: Option<String>,
 }
 
 /// Prefix of every "no chat model" error and of the `learning_error` that

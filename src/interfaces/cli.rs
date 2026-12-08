@@ -85,6 +85,30 @@ pub enum Command {
     /// 0.6). One model call per stored dialogue turn, or per 20 facts without
     /// one. Can run while the server is up; rerun to retry failures.
     Enrich,
+    /// Measure retrieval on a labelled set (e.g. eval/retrieval.json): ingest
+    /// it into a fresh in-memory store and report how many labelled evidence
+    /// turns each search variant returns in its top k. Touches no workspace.
+    Eval {
+        /// The labelled set (JSON)
+        file: PathBuf,
+        /// Extract facts with the configured chat model instead of using the
+        /// set's own facts (one model call per turn)
+        #[arg(long)]
+        extract: bool,
+        /// Offline hashed bag-of-words embeddings instead of the configured
+        /// embedder
+        #[arg(long)]
+        hash_embeddings: bool,
+        /// Cut-offs to report
+        #[arg(long, value_delimiter = ',', default_values_t = [3, 5, 10, 20])]
+        k: Vec<usize>,
+        /// List what each variant missed at the largest k
+        #[arg(long)]
+        verbose: bool,
+        /// Also list every turn with the facts stored from it
+        #[arg(long)]
+        facts: bool,
+    },
     /// Print the MCP tool reference: Markdown (the docs page) or the
     /// `tools/list` JSON. Reads no config.
     Tools {
@@ -211,6 +235,27 @@ pub fn main_entry() -> Result<i32> {
         Some(Command::Enrich) => {
             let config = load_config(&opts)?;
             run_local(enrich_command(&config, &mut std::io::stdout()))?;
+            Ok(0)
+        }
+        Some(Command::Eval {
+            file,
+            extract,
+            hash_embeddings,
+            k,
+            verbose,
+            facts,
+        }) => {
+            let config = load_config(&opts)?;
+            run_local(eval_command(
+                &config,
+                &file,
+                extract,
+                hash_embeddings,
+                k,
+                verbose,
+                facts,
+                &mut std::io::stdout(),
+            ))?;
             Ok(0)
         }
         Some(Command::Tools { markdown: _, json }) => {
@@ -611,6 +656,84 @@ pub async fn enrich_command(config: &AppConfig, out: &mut dyn Write) -> Result<(
             out,
             "Run `neurolithe enrich` again to retry the facts skipped."
         )?;
+    }
+    Ok(())
+}
+
+/// `neurolithe eval`: see [`Command::Eval`] and `application::eval`.
+#[allow(clippy::too_many_arguments)]
+pub async fn eval_command(
+    config: &AppConfig,
+    file: &Path,
+    extract: bool,
+    hash_embeddings: bool,
+    ks: Vec<usize>,
+    verbose: bool,
+    facts: bool,
+    out: &mut dyn Write,
+) -> Result<()> {
+    use crate::application::eval::{EvalConfig, EvalSet, HashEmbedder, run_eval};
+    use crate::domain::models::RecallOptions;
+    let set = EvalSet::from_json(
+        &std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?,
+    )?;
+    let models = crate::daemon::build_models(config);
+    let chat = if extract {
+        Some(models.chat.clone().ok_or_else(|| {
+            anyhow::anyhow!("--extract needs a chat model: configure [llm] provider and its key")
+        })?)
+    } else {
+        None
+    };
+    let embedder: std::sync::Arc<dyn crate::domain::ports::Embedder> = if hash_embeddings {
+        std::sync::Arc::new(HashEmbedder { dim: 256 })
+    } else {
+        models.embedder.clone()
+    };
+    let identity = crate::daemon::resolve_identity(embedder.as_ref()).await?;
+    let (thresholds, _) = crate::domain::thresholds::Thresholds::resolve(
+        &identity.model,
+        config.threshold_overrides(),
+    )?;
+    let ranking = config.retrieval.ranking();
+    let cfg = EvalConfig {
+        ks,
+        ranking,
+        thresholds,
+        learning: config.learning(),
+        modes: vec![
+            (
+                "graph leg off".into(),
+                RecallOptions {
+                    graph: Some(false),
+                    ..Default::default()
+                },
+            ),
+            (
+                "graph leg on".into(),
+                RecallOptions {
+                    graph: Some(true),
+                    ..Default::default()
+                },
+            ),
+        ],
+    };
+    writeln!(
+        out,
+        "{} conversation(s), {} question(s); extraction: {}; embeddings: {}",
+        set.conversations.len(),
+        set.question_count(),
+        if extract {
+            "chat model"
+        } else {
+            "fixture facts"
+        },
+        identity.model
+    )?;
+    let report = run_eval(&set, embedder, identity.dim, chat, &cfg).await?;
+    write!(out, "{}", report.render(verbose))?;
+    if facts {
+        write!(out, "\n{}", report.render_facts())?;
     }
     Ok(())
 }

@@ -111,6 +111,15 @@ impl<'a> Args<'a> {
         }
     }
 
+    /// An optional boolean.
+    pub fn opt_bool(&self, name: &str) -> ArgResult<Option<bool>> {
+        match self.get(name) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::Bool(b)) => Ok(Some(*b)),
+            Some(_) => Err(format!("'{name}' must be true or false")),
+        }
+    }
+
     /// An optional finite, non-negative number.
     pub fn opt_non_negative(&self, name: &str) -> ArgResult<Option<f64>> {
         match self.get(name) {

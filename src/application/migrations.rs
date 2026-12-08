@@ -77,7 +77,7 @@ impl StoreKind {
 /// STM schema version: 5 (v1 base schema + meta, v2 single tenant, v3 graph
 /// and dataId indexes, v4 stemmed fact index + searchable dialogue + entity
 /// kind, v5 searchable fact questions).
-pub const STM_SCHEMA_VERSION: i64 = 5;
+pub const STM_SCHEMA_VERSION: i64 = 6;
 /// LTM schema version: 3 (v1 base schema + meta, v2 full-text document
 /// bodies, v3 stemmed document index).
 pub const LTM_SCHEMA_VERSION: i64 = 3;
@@ -100,6 +100,7 @@ const STM_MIGRATIONS: &[Migration] = &[
     stm_v3_indexes,
     stm_v4_search,
     stm_v5_questions,
+    stm_v6_graph,
 ];
 const LTM_MIGRATIONS: &[Migration] = &[ltm_v1_base, ltm_v2_document_bodies, ltm_v3_stemming];
 
@@ -224,6 +225,179 @@ fn stm_v5_questions(tx: &Transaction, ctx: &mut MigrationCtx) -> Result<()> {
              `neurolithe enrich` (one model call per dialogue turn or per 20 facts)."
         ));
     }
+    Ok(())
+}
+
+/// v6: the fact graph (see `domain::graph`).
+///
+/// - Edge dates become `YYYY-MM-DD` text (a bare year or month was stored as
+///   is, sometimes as an integer, and failed recall); a non-date is cleared.
+/// - Entity nodes are keyed (`graph_keys`): nodes whose names have the same
+///   key ("Ana's kids", "ana's children") merge into the oldest, their edges
+///   moved to it; duplicate edges are dropped; entity vectors are dropped
+///   (entities are found by key now). Each entity edge gets its role.
+/// - Facts with a resolved time expression link to their periods; document
+///   facts link to their tags (a year tag to that year).
+///
+/// No model or embedding calls: existing stores get their graph from what
+/// they already hold. Facts stored before v0.7 have only the entities their
+/// extraction named; re-ingesting gives them the fuller v0.7 links.
+fn stm_v6_graph(tx: &Transaction, ctx: &mut MigrationCtx) -> Result<()> {
+    use crate::domain::graph::{TagLink, entity_graph_key, entity_key, entity_type, tag_link};
+    use crate::domain::models::TenantId;
+    use crate::domain::ports::EntityLink;
+    use crate::domain::when::normalize_edge_date;
+    use crate::infrastructure::repository::graph_leg::{link_entity_in, link_period_in};
+
+    let dim = vec_table_dim(tx, "vec_nodes")?.unwrap_or(ctx.dim);
+    init_schema(tx, dim)?;
+
+    // 1. Edge dates.
+    let dates: Vec<(i64, Option<String>, Option<String>)> = {
+        let mut stmt = tx.prepare(
+            "SELECT rowid, CAST(valid_from AS TEXT), CAST(valid_until AS TEXT) FROM edges
+             WHERE valid_from IS NOT NULL OR valid_until IS NOT NULL",
+        )?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?
+    };
+    let mut repaired = 0;
+    for (rowid, from, until) in dates {
+        let f = from.as_deref().and_then(|d| normalize_edge_date(d, false));
+        let u = until.as_deref().and_then(|d| normalize_edge_date(d, true));
+        if f != from || u != until {
+            tx.execute(
+                "UPDATE edges SET valid_from = ?1, valid_until = ?2 WHERE rowid = ?3",
+                params![f, u, rowid],
+            )?;
+            repaired += 1;
+        }
+    }
+
+    // 2. One node per entity key.
+    let entities: Vec<(i64, String, String)> = {
+        let mut stmt = tx.prepare(
+            "SELECT id, tenant_id, payload FROM nodes
+             WHERE json_valid(payload) AND json_extract(payload, '$.kind') = 'entity'
+             ORDER BY id",
+        )?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?
+    };
+    let mut merged = 0;
+    for (id, tenant, payload) in entities {
+        let v: serde_json::Value = serde_json::from_str(&payload).unwrap_or_default();
+        let Some(key) = v["fact"].as_str().and_then(entity_key) else {
+            continue;
+        };
+        let gkey = entity_graph_key(&key);
+        let survivor: Option<i64> = tx
+            .query_row(
+                "SELECT node_id FROM graph_keys WHERE tenant_id = ?1 AND key = ?2",
+                params![tenant, gkey],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match survivor {
+            None => {
+                tx.execute(
+                    "INSERT INTO graph_keys (tenant_id, key, node_id) VALUES (?1, ?2, ?3)",
+                    params![tenant, gkey, id],
+                )?;
+            }
+            Some(keep) if keep != id => {
+                tx.execute(
+                    "UPDATE edges SET target_id = ?1 WHERE target_id = ?2",
+                    params![keep, id],
+                )?;
+                tx.execute(
+                    "UPDATE edges SET source_id = ?1 WHERE source_id = ?2",
+                    params![keep, id],
+                )?;
+                tx.execute("DELETE FROM vec_nodes WHERE node_id = ?1", params![id])?;
+                tx.execute("DELETE FROM nodes WHERE id = ?1", params![id])?;
+                merged += 1;
+            }
+            Some(_) => {}
+        }
+    }
+    tx.execute(
+        "DELETE FROM edges WHERE rowid NOT IN (
+             SELECT MIN(rowid) FROM edges GROUP BY source_id, target_id, relation)",
+        [],
+    )?;
+    // Roles of entity edges, from the entity's type where it has one.
+    let untyped: Vec<(i64, Option<String>)> = {
+        let mut stmt = tx.prepare(
+            "SELECT e.rowid, json_extract(n.payload, '$.type') FROM edges e
+             JOIN nodes n ON n.id = e.target_id
+             WHERE e.role IS NULL AND json_valid(n.payload)
+               AND json_extract(n.payload, '$.kind') = 'entity'",
+        )?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?
+    };
+    for (rowid, t) in untyped {
+        tx.execute(
+            "UPDATE edges SET role = ?1 WHERE rowid = ?2",
+            params![entity_type(t.as_deref()), rowid],
+        )?;
+    }
+
+    // 3. Facts → periods, documents → tags.
+    let facts: Vec<(i64, String, String, String)> = {
+        let mut stmt = tx.prepare(
+            "SELECT id, tenant_id, ccl, payload FROM nodes
+             WHERE status = 'active' AND json_valid(payload)
+               AND json_extract(payload, '$.kind') IS NULL
+               AND (json_extract(payload, '$.when.from') IS NOT NULL
+                    OR json_extract(payload, '$.dataId') IS NOT NULL)",
+        )?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+            .collect::<rusqlite::Result<_>>()?
+    };
+    let (mut dated, mut documents) = (0, 0);
+    for (id, tenant, ccl, payload) in facts {
+        let v: serde_json::Value = serde_json::from_str(&payload).unwrap_or_default();
+        let tenant = TenantId(tenant);
+        if let (Some(from), Some(to)) = (v["when"]["from"].as_str(), v["when"]["to"].as_str()) {
+            link_period_in(tx, &tenant, id, from, to, &ccl)?;
+            dated += 1;
+        }
+        if v.get("dataId").is_some() {
+            for tag in v["tags"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|t| t.as_str())
+            {
+                match tag_link(tag) {
+                    Some(TagLink::Period(from, to)) => {
+                        link_period_in(tx, &tenant, id, &from, &to, &ccl)?
+                    }
+                    Some(TagLink::Topic(name)) => link_entity_in(
+                        tx,
+                        &tenant,
+                        id,
+                        &EntityLink {
+                            name,
+                            entity_type: "topic",
+                            relation: "tagged".into(),
+                            ccl: ccl.clone(),
+                            valid_from: None,
+                            valid_until: None,
+                        },
+                    )?,
+                    None => {}
+                }
+            }
+            documents += 1;
+        }
+    }
+    tracing::info!(
+        "fact graph: {repaired} edge date(s) repaired, {merged} duplicate entit(ies) merged, \
+         {dated} dated fact(s) linked to periods, {documents} document(s) linked to tags"
+    );
     Ok(())
 }
 
@@ -1060,7 +1234,7 @@ mod tests {
     fn fresh_stm_store_has_graph_and_data_id_indexes() {
         let conn = init_db(None as Option<&String>).unwrap();
         prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
-        assert_eq!(STM_SCHEMA_VERSION, 5);
+        assert_eq!(STM_SCHEMA_VERSION, 6);
         assert_eq!(stm_indexes(&conn), ALL_STM_INDEXES);
     }
 
@@ -1251,8 +1425,10 @@ mod tests {
             1
         );
         // Only the plain legacy entity is marked; a document's node is not.
+        // (Nodes after the first three are v6's graph nodes: the document's
+        // tag as a topic.)
         let kinds: Vec<Option<String>> = conn
-            .prepare("SELECT json_extract(payload, '$.kind') FROM nodes WHERE json_valid(payload) ORDER BY id")
+            .prepare("SELECT json_extract(payload, '$.kind') FROM nodes WHERE json_valid(payload) AND id <= 3 ORDER BY id")
             .unwrap()
             .query_map([], |r| r.get(0))
             .unwrap()
@@ -1280,6 +1456,75 @@ mod tests {
         );
     }
 
+    /// v6 builds the fact graph from what a v5 store holds: integer and
+    /// loose edge dates become dates, entities with one key merge (their
+    /// edges moved, duplicates dropped, vectors gone), dated facts link to
+    /// their months and documents to their tags.
+    #[test]
+    fn v5_store_migrates_to_v6_graph() {
+        let conn = init_db(None as Option<&String>).unwrap();
+        prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
+        conn.execute_batch(
+            r#"DROP TABLE graph_keys;
+               UPDATE meta SET value = '5' WHERE key = 'schema_version';
+               PRAGMA user_version = 5;
+               INSERT INTO nodes (id, tenant_id, payload) VALUES
+                 (1, 'default', '{"fact":"Ana''s kids love the beach"}'),
+                 (2, 'default', '{"fact":"Ana''s kids","tags":["entity"],"kind":"entity"}'),
+                 (3, 'default', '{"fact":"ana''s children","tags":["entity"],"kind":"entity"}'),
+                 (4, 'default', '{"fact":"Ana hiked two weekends ago (\"two weekends ago\", said 2023-07-17 = 2023-07-08 to 2023-07-09).","when":{"phrase":"two weekends ago","said":"2023-07-17","from":"2023-07-08","to":"2023-07-09"}}'),
+                 (5, 'default', '{"fact":"A lease summary","tags":["lease","2024"],"dataId":"doc_1"}');
+               INSERT INTO vec_nodes (node_id, embedding) VALUES (3, X'0000803F000000000000000000000000');
+               INSERT INTO edges (source_id, target_id, relation, valid_from, valid_until) VALUES
+                 (1, 2, 'is about', 2020, '2021-06'),
+                 (1, 3, 'is about', NULL, NULL),
+                 (4, 3, 'took', NULL, NULL);"#,
+        )
+        .unwrap();
+
+        let report = prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
+        assert_eq!((report.from_version, report.to_version), (5, 6));
+        let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+        let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+        // Dates repaired.
+        assert_eq!(
+            one("SELECT valid_from || '/' || valid_until FROM edges WHERE source_id = 1"),
+            "2020-01-01/2021-06-30"
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM edges WHERE typeof(valid_from) = 'integer'"),
+            0
+        );
+        // Merged into node 2; its duplicate edge dropped; no entity vector.
+        assert_eq!(count("SELECT COUNT(*) FROM nodes WHERE id = 3"), 0);
+        assert_eq!(count("SELECT COUNT(*) FROM edges WHERE source_id = 1"), 1);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM edges WHERE source_id = 4 AND target_id = 2"),
+            1
+        );
+        assert_eq!(count("SELECT COUNT(*) FROM vec_nodes"), 0);
+        assert_eq!(count("SELECT COUNT(*) FROM edges WHERE role = 'thing'"), 2);
+        // The dated fact links to July 2023, the document to its tag and year.
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM edges e JOIN graph_keys g ON g.node_id = e.target_id
+                 WHERE e.source_id = 4 AND g.key = 'p:2023-07' AND e.role = 'time'"
+            ),
+            1
+        );
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM edges e JOIN graph_keys g ON g.node_id = e.target_id
+                 WHERE e.source_id = 5 AND g.key IN ('e:lease', 'p:2024')"
+            ),
+            2
+        );
+        // Opening again changes nothing.
+        let edges = count("SELECT COUNT(*) FROM edges");
+        prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
+        assert_eq!(count("SELECT COUNT(*) FROM edges"), edges);
+    }
+
     /// v4 → v5: the fact index gains a `questions` column, rebuilt from the
     /// stored facts, and the migration points at `neurolithe enrich` for
     /// facts that have none.
@@ -1300,13 +1545,16 @@ mod tests {
         .unwrap();
         conn.execute_batch(
             r#"INSERT INTO nodes (tenant_id, payload) VALUES
-                 ('default', '{"fact":"Ana is researching adoption agencies","questions":["What are Ana''s plans for the summer?"]}'),
+                 ('default', '{"fact":"Ana is looking at cooking schools","questions":["What are Ana''s plans for the spring?"]}'),
                  ('default', '{"fact":"Ben paints"}');"#,
         )
         .unwrap();
 
         let report = prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
-        assert_eq!((report.from_version, report.to_version), (4, 5));
+        assert_eq!(
+            (report.from_version, report.to_version),
+            (4, STM_SCHEMA_VERSION)
+        );
         assert!(
             report
                 .warnings
@@ -1317,7 +1565,7 @@ mod tests {
         );
         let hits = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
         assert_eq!(
-            hits("SELECT COUNT(*) FROM fts_nodes WHERE fts_nodes MATCH 'summer'"),
+            hits("SELECT COUNT(*) FROM fts_nodes WHERE fts_nodes MATCH 'spring'"),
             1
         );
         assert_eq!(

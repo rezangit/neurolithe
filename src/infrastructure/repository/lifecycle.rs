@@ -115,6 +115,10 @@ pub(super) fn delete_tenant(conn: &Connection, tenant_id: &TenantId) -> Result<(
         "DELETE FROM ccl_registry WHERE tenant_id = ?1",
         params![tenant_id.0],
     )?;
+    tx.execute(
+        "DELETE FROM graph_keys WHERE tenant_id = ?1",
+        params![tenant_id.0],
+    )?;
 
     tx.commit()?;
     Ok(())
@@ -172,6 +176,7 @@ pub(super) fn reset_store(conn: &Connection) -> Result<()> {
     tx.execute("DELETE FROM nodes", [])?;
     tx.execute("DELETE FROM episodes", [])?;
     tx.execute("DELETE FROM ccl_registry", [])?;
+    tx.execute("DELETE FROM graph_keys", [])?;
     tx.commit()?;
     Ok(())
 }

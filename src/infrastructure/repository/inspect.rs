@@ -95,3 +95,44 @@ pub(super) const COUNT_BY_DATA_ID_SQL: &str =
 pub(super) fn count_by_data_id(conn: &Connection, data_id: &str) -> Result<i64> {
     Ok(conn.query_row(COUNT_BY_DATA_ID_SQL, params![data_id], |r| r.get(0))?)
 }
+
+/// Every fact's text and its source turn (graph anchors left out), by id.
+pub(super) fn fact_sources(
+    conn: &Connection,
+    tenant_id: &crate::domain::models::TenantId,
+) -> Result<Vec<(String, Option<i64>)>> {
+    let mut stmt = conn.prepare(
+        "SELECT json_extract(payload, '$.fact'), source_episode_id FROM nodes
+         WHERE tenant_id = ?1 AND json_valid(payload)
+           AND json_extract(payload, '$.kind') IS NULL
+         ORDER BY id",
+    )?;
+    let rows = stmt
+        .query_map(params![tenant_id.0], |r| {
+            Ok((
+                r.get::<_, Option<String>>(0)?.unwrap_or_default(),
+                r.get(1)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+/// (entity and period nodes, edges from this tenant's nodes).
+pub(super) fn graph_stats(
+    conn: &Connection,
+    tenant_id: &crate::domain::models::TenantId,
+) -> Result<(usize, usize)> {
+    let anchors: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM nodes WHERE tenant_id = ?1 AND json_valid(payload)
+           AND json_extract(payload, '$.kind') IN ('entity', 'period')",
+        params![tenant_id.0],
+        |r| r.get(0),
+    )?;
+    let edges: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM edges e JOIN nodes n ON n.id = e.source_id WHERE n.tenant_id = ?1",
+        params![tenant_id.0],
+        |r| r.get(0),
+    )?;
+    Ok((anchors as usize, edges as usize))
+}
