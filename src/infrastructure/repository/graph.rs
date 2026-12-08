@@ -157,7 +157,20 @@ pub(super) fn replace_document_node(
     Ok(node_id)
 }
 
+/// Store an edge. Its dates are normalised to `YYYY-MM-DD` text (see
+/// [`normalize_edge_date`]); one that is not a date is dropped.
+///
+/// [`normalize_edge_date`]: crate::domain::when::normalize_edge_date
 pub(super) fn store_edge(conn: &Connection, edge: &Edge) -> Result<()> {
+    use crate::domain::when::normalize_edge_date;
+    let valid_from = edge
+        .valid_from
+        .as_deref()
+        .and_then(|d| normalize_edge_date(d, false));
+    let valid_until = edge
+        .valid_until
+        .as_deref()
+        .and_then(|d| normalize_edge_date(d, true));
     conn.execute(
         "INSERT INTO edges (source_id, target_id, relation, ccl, valid_from, valid_until, weight) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![
@@ -165,8 +178,8 @@ pub(super) fn store_edge(conn: &Connection, edge: &Edge) -> Result<()> {
             edge.target_id,
             edge.relation,
             edge.ccl,
-            edge.valid_from,
-            edge.valid_until,
+            valid_from,
+            valid_until,
             edge.weight
         ],
     )?;

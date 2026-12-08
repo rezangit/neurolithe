@@ -477,3 +477,62 @@ fn sweep_is_immediate_even_on_a_deferred_connection() {
         .unwrap();
     assert!(score > 0.99, "the concurrent boost was lost: score {score}");
 }
+
+/// A1 (0.7): an edge date written as a bare year was stored by SQLite as an
+/// integer (DATETIME affinity), and every query whose hits linked to it
+/// failed reading it back as text. Writes now store `YYYY-MM-DD` text, and
+/// rows already stored as numbers read back as text.
+#[test]
+fn a_numeric_edge_date_cannot_fail_a_query() {
+    let r = repo();
+    let e = [1.0, 0.0, 0.0, 0.0];
+    let f = r.store_node(&fact("A", "Ana moved to Lyon"), &e).unwrap();
+    let lyon = r
+        .store_node(
+            &node("A", json!({"fact": "Lyon", "kind": "entity"}), "active"),
+            &e,
+        )
+        .unwrap();
+    let mut written = edge(f, lyon);
+    written.valid_from = Some("2020".into());
+    written.valid_until = Some("2021-06".into());
+    r.store_edge(&written).unwrap();
+    let (from, until): (String, String) = r
+        .conn
+        .query_row(
+            "SELECT valid_from, valid_until FROM edges WHERE source_id = ?1",
+            params![f],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(
+        (from.as_str(), until.as_str()),
+        ("2020-01-01", "2021-06-30")
+    );
+
+    // A row stored by an earlier version, holding integers.
+    r.conn
+        .execute(
+            "INSERT INTO edges (source_id, target_id, relation, ccl, valid_from, valid_until)
+             VALUES (?1, ?2, 'lived_in', 'reality', 2019, 2020)",
+            params![f, lyon],
+        )
+        .unwrap();
+    let typ: String = r
+        .conn
+        .query_row(
+            "SELECT typeof(valid_from) FROM edges WHERE relation = 'lived_in'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(typ, "integer");
+    let hits = search(&r, "A", 5);
+    let ana = hits.iter().find(|h| h.fact == "Ana moved to Lyon").unwrap();
+    let old = ana
+        .connections
+        .iter()
+        .find(|c| c.relation == "lived_in")
+        .unwrap();
+    assert_eq!(old.valid_from.as_deref(), Some("2019"));
+}

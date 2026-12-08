@@ -422,14 +422,14 @@ pub(super) fn graph_query_sql(legs: Legs) -> String {
                 UNION
                 SELECT target_id AS node_id FROM edges
                 WHERE source_id IN (SELECT node_id FROM fused)
-                  AND (valid_until IS NULL OR :after IS NULL OR valid_until >= :after)
-                  AND (valid_from IS NULL OR :before IS NULL OR valid_from <= :before)
+                  AND (valid_until IS NULL OR :after IS NULL OR CAST(valid_until AS TEXT) >= :after)
+                  AND (valid_from IS NULL OR :before IS NULL OR CAST(valid_from AS TEXT) <= :before)
                   AND ccl IN (SELECT value FROM json_each(:ccl))
                 UNION
                 SELECT source_id AS node_id FROM edges
                 WHERE target_id IN (SELECT node_id FROM fused)
-                  AND (valid_until IS NULL OR :after IS NULL OR valid_until >= :after)
-                  AND (valid_from IS NULL OR :before IS NULL OR valid_from <= :before)
+                  AND (valid_until IS NULL OR :after IS NULL OR CAST(valid_until AS TEXT) >= :after)
+                  AND (valid_from IS NULL OR :before IS NULL OR CAST(valid_from AS TEXT) <= :before)
                   AND ccl IN (SELECT value FROM json_each(:ccl))
             )
             SELECT n.id, n.payload, n.ccl, n.updated_at, rm.fused_score,
@@ -586,13 +586,13 @@ pub(super) fn search_episodes(
 /// JSON array), each with the neighbour's payload. Served by
 /// `idx_edges_source` / `idx_edges_target`.
 pub(super) const CONNECTIONS_SQL: &str = "
-    SELECT e.relation, e.ccl, e.valid_from, e.valid_until, n2.payload
+    SELECT e.relation, e.ccl, CAST(e.valid_from AS TEXT), CAST(e.valid_until AS TEXT), n2.payload
     FROM edges e
     JOIN nodes n2 ON n2.id = e.target_id
     WHERE e.source_id = ?1
       AND e.ccl IN (SELECT value FROM json_each(?2))
     UNION ALL
-    SELECT e.relation, e.ccl, e.valid_from, e.valid_until, n2.payload
+    SELECT e.relation, e.ccl, CAST(e.valid_from AS TEXT), CAST(e.valid_until AS TEXT), n2.payload
     FROM edges e
     JOIN nodes n2 ON n2.id = e.source_id
     WHERE e.target_id = ?1

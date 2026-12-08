@@ -277,6 +277,36 @@ pub fn anchor_fact(fact: &str, phrase: &str, said: &str) -> (String, Option<Valu
     }
 }
 
+/// An edge date as stored: `YYYY-MM-DD` text, or `None` when `raw` is not
+/// a date. Model output is loose ("2020", "2023-07", "2023-07-08T10:00");
+/// a bare year or month becomes its first day (`end = false`) or its last
+/// day (`end = true`). Stored as text, a bare year would have been kept by
+/// SQLite as an integer (the column is declared DATETIME), which recall
+/// could not read back.
+pub fn normalize_edge_date(raw: &str, end: bool) -> Option<String> {
+    let raw = raw.trim();
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    match raw.len() {
+        4 if digits(raw) => {
+            let y: i64 = raw.parse().ok()?;
+            Some(if end {
+                format!("{y:04}-12-31")
+            } else {
+                format!("{y:04}-01-01")
+            })
+        }
+        7 if digits(&raw[..4]) && raw.as_bytes()[4] == b'-' && digits(&raw[5..]) => {
+            let (y, m): (i64, i64) = (raw[..4].parse().ok()?, raw[5..].parse().ok()?);
+            if !(1..=12).contains(&m) {
+                return None;
+            }
+            let (from, to) = Span::Month(y, m).bounds();
+            Some(if end { to } else { from })
+        }
+        _ => parse_day(raw).map(ymd),
+    }
+}
+
 fn trim_end_stop(fact: &str) -> &str {
     fact.trim().trim_end_matches('.')
 }
@@ -374,6 +404,20 @@ mod tests {
         );
         let (fact, _) = anchor_fact("Ana left yesterday", "yesterday", "8 May 2023");
         assert_eq!(fact, "Ana left yesterday (\"yesterday\", said 8 May 2023)");
+    }
+
+    #[test]
+    fn edge_dates_are_normalised() {
+        assert_eq!(normalize_edge_date("2020", false).unwrap(), "2020-01-01");
+        assert_eq!(normalize_edge_date("2020", true).unwrap(), "2020-12-31");
+        assert_eq!(normalize_edge_date("2024-02", true).unwrap(), "2024-02-29");
+        assert_eq!(
+            normalize_edge_date(" 2023-07-08T10:00:00 ", false).unwrap(),
+            "2023-07-08"
+        );
+        assert_eq!(normalize_edge_date("2023-13", false), None);
+        assert_eq!(normalize_edge_date("summer", false), None);
+        assert_eq!(normalize_edge_date("", false), None);
     }
 
     #[test]

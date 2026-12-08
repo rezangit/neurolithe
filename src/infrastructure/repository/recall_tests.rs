@@ -193,6 +193,7 @@ fn distance_cutoff_and_report() {
     let all = query(&RecallOptions {
         max_distance: None,
         with_distance: true,
+        ..Default::default()
     });
     assert_eq!(all.len(), 2);
     let far = all.iter().find(|m| m.fact == "far fact").unwrap();
@@ -204,6 +205,7 @@ fn distance_cutoff_and_report() {
     let near = query(&RecallOptions {
         max_distance: Some(0.5),
         with_distance: true,
+        ..Default::default()
     });
     assert_eq!(near.len(), 1);
     assert_eq!(near[0].fact, "near fact");
@@ -229,6 +231,7 @@ fn distance_cutoff_and_report() {
             &RecallOptions {
                 max_distance: Some(0.5),
                 with_distance: true,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -240,6 +243,7 @@ fn distance_cutoff_and_report() {
     let opts = RecallOptions {
         max_distance: Some(0.5),
         with_distance: true,
+        ..Default::default()
     };
     assert!(search(&repo, "turn", q, &TimeFilter::default(), &opts).is_empty());
 }

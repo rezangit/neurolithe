@@ -328,15 +328,28 @@ where
     })
 }
 
+/// A date the model wrote as a string or a bare number (`2020`); anything
+/// else is none. A malformed date must not lose the whole extraction.
+fn loose_date<'de, D>(d: D) -> std::result::Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(match serde_json::Value::deserialize(d)? {
+        serde_json::Value::String(s) => Some(s),
+        serde_json::Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    })
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ExtractedRelationship {
     pub target_entity: String,
     pub relation: String,
     #[serde(default = "default_ccl")]
     pub ccl: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "loose_date")]
     pub valid_from: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "loose_date")]
     pub valid_until: Option<String>,
     /// What kind of thing the target is (see `domain::graph::ENTITY_TYPES`);
     /// missing or unknown reads as `thing`.
