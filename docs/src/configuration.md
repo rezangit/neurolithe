@@ -111,7 +111,26 @@ include_scores = false # add each direct hit's fused `score` to results
 dialogue_k = 5         # original dialogue turns query_memory adds after the facts (0–50)
 passage_chars = 600    # length of a document hit's matching passage (50–8000)
 # max_distance = 1.0   # drop hits farther than this from the query (default: no cutoff)
+graph_weight = 0.5     # weight of the graph list (>= 0; 0 = off)
+graph_seed_hits = 0    # also follow the entities of this many top hits, at half weight (0–20)
 ```
+
+The graph list holds facts linked to the people, places, organizations,
+events, activities, topics, things and time periods the query names. Facts
+link to shared entity nodes (one per name, after folding case, articles,
+possessives, plurals and a few family words: "Ana's kids" = "ana's
+children") and to the months of their resolved dates. A shared node counts
+less the more facts link to it, so a speaker named in most facts adds
+little. With `graph_weight` below the other weights, a fact found only
+through the graph ranks below a fact either other list ranks first: one
+wrong link can't put a fact on top. `query_memory`'s `graph` argument turns
+the list off (or on) for one call.
+
+To measure a change on your own data, `neurolithe eval <set.json>` ingests a
+labelled set of conversations (see `eval/retrieval.json`) into a temporary
+store and reports how many of each question's evidence turns appear in the
+top k, with the graph list off and on. `--extract` runs the chat model's
+extraction instead of the set's own facts; `--hash-embeddings` runs offline.
 
 A weight of `0` switches that list off. The keyword weight is just above the
 vector weight so that the two lists' first hits don't tie. To get 0.4.0's

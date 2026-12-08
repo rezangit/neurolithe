@@ -3,6 +3,74 @@
 All notable changes to NeuroLithe are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.7.0] — 2026-12-08
+
+Facts are linked to what they are about, and recall can follow those links.
+Existing MCP calls keep working: the new argument is optional and no result
+field changed.
+
+### Added
+
+- **Fact graph.** Each fact links to shared nodes: the entities it mentions
+  (type person, place, organization, event, activity, topic or thing; the
+  relation stays free text) and the months, or years for a long range, of its
+  resolved date. An entity is resolved by key, never by vector: case,
+  articles, possessive `'s`, plurals and a few family synonyms fold ("Ana's
+  kids" = "ana's children"; "mom" = "mother"). Document facts
+  (`remember_document`, the Kafka feeder) link to their tags (a year tag to
+  that year) and to their `ts` date. Edges record a `role` (the entity type,
+  or `time`).
+- **Graph leg.** STM recall ranks a third list, fused by RRF: facts linked
+  to the entities and periods the query names ("July 2023", "last summer",
+  "in May"). Each shared node is weighted by inverse degree, so a hub counts
+  little. A graph-only fact ranks below one the other legs rank first.
+  `[retrieval] graph_weight` (default 0.5, 0 = off), `graph_seed_hits`
+  (default 0). `query_memory` takes an optional `graph` (boolean) to turn
+  the graph leg off or on for one call.
+- `neurolithe eval <set.json> [--extract] [--hash-embeddings] [--k …]
+  [--verbose]`: a labelled retrieval set (`eval/retrieval.json`, written for
+  this project) ingested into a temporary store, reporting evidence-turn
+  coverage at each k with the graph leg off and on, plus ingest cost.
+- More time expressions resolve: "last Fri"/"last Tues", "about five years
+  ago", a few / several days, weeks, months or years ago, seasons (this /
+  last / next summer, summer 2023), last / next <month>, earlier this week /
+  month / year, and absolute dates (2020, May, May 2023, May 24, the end of
+  March). The extractor now reports absolute expressions in `when` too.
+
+### Changed
+
+- The extractor keeps replies that state something about what they react
+  to (a colour, what a picture shows, what an event is for), skipping only
+  messages with no content of their own.
+- Questions: 2–3 per fact, at least one at the level of the kind of thing
+  the fact is (plan, hobby, preference, trait, reason, event…), none that
+  would fit many unrelated facts. `neurolithe enrich` uses the same rule.
+- The date annotation is returned with a fact but no longer embedded
+  (ingest, `reembed`, `enrich`).
+- Entities are no longer embedded: one embedding call per fact instead of
+  one per fact plus one per relationship.
+- "Earlier this week / month / year" ends on the day it was said.
+- Prompt examples and tests use neutral names.
+
+### Fixed
+
+- A bare-year or numeric edge date (`valid_from: 2020`) no longer makes
+  `query_memory` fail ("Invalid column type Integer"): edge dates are
+  normalised to `YYYY-MM-DD` on write and read as text.
+- Text after the model's JSON (a note, a second object) no longer fails an
+  extraction.
+
+### Upgrading
+
+- The STM store migrates automatically on first open, with a backup (schema
+  v6), with no model or embedding calls: stored edge dates are repaired,
+  entity nodes with the same key merge (edges moved, duplicates dropped,
+  entity vectors dropped), dated facts link to their periods, and document
+  facts link to their tags.
+- Facts stored before 0.7 keep the entities their extraction named (often
+  fewer, and with no type) and their old questions. Re-ingesting
+  conversations gives them the 0.7 extraction, at full extraction cost.
+
 ## [0.6.0] — 2026-12-08
 
 Facts are findable by the questions they answer. Existing MCP calls keep
