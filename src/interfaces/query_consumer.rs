@@ -142,6 +142,10 @@ impl QueryConsumer {
             time_filter: q.time_filter.clone().unwrap_or_default(),
             ccl: q.ccl.clone(),
             context_key: q.context_key.clone(),
+            // The bus reply keeps its wire format: facts only, as before.
+            dialogue_k: Some(0),
+            ltm_k: None,
+            max_distance: None,
         };
         match self.query_service.execute(&req).await {
             Ok(outcome) => to_reply(&q.correlation_id, outcome),

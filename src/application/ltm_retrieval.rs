@@ -97,6 +97,11 @@ pub struct RecallResult {
     /// include_scores` is on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub score: Option<f64>,
+    /// For a document hit: the part of its text that best matches the query
+    /// (about `[retrieval] passage_chars` characters), when the text is
+    /// stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passage: Option<String>,
 }
 
 /// Read-only navigation over the LTM tree.
@@ -283,14 +288,14 @@ impl LtmRetrieval {
             let Some((node, distance)) = nodes.remove(&id) else {
                 continue;
             };
-            let mut hit = self.assemble_hit(node, distance)?;
+            let mut hit = self.assemble_hit(node, distance, query)?;
             hit.score = self.ranking.include_scores.then_some(score);
             hits.push(hit);
         }
         Ok(hits)
     }
 
-    fn assemble_hit(&self, entry: TreeNode, distance: f64) -> Result<RecallResult> {
+    fn assemble_hit(&self, entry: TreeNode, distance: f64, query: &str) -> Result<RecallResult> {
         let entry_id = entry.id.expect("stored node has id");
 
         let ancestors = self
@@ -306,13 +311,17 @@ impl LtmRetrieval {
 
         // A leaf hit surfaces the document directly; a concept hit surfaces its
         // children + attached document leaves, each bounded.
+        let mut passage = None;
         let (children, leaves) = if entry.kind == TreeNodeKind::Leaf {
-            let leaf = self
+            let leaf: Vec<LeafRef> = self
                 .repo
                 .get_leaf(entry_id)?
                 .map(to_ref)
                 .into_iter()
                 .collect();
+            if let Some(l) = leaf.first() {
+                passage = self.passage(&l.data_id, query);
+            }
             (Vec::new(), leaf)
         } else {
             let children = self
@@ -339,7 +348,22 @@ impl LtmRetrieval {
             leaves,
             distance,
             score: None,
+            passage,
         })
+    }
+
+    /// The best-matching passage of a document's stored text. Best-effort:
+    /// a read failure only loses the passage.
+    fn passage(&self, data_id: &str, query: &str) -> Option<String> {
+        match self.repo.document_body(data_id) {
+            Ok(body) => body.and_then(|b| {
+                crate::domain::passage::best_passage(&b, query, self.ranking.passage_chars)
+            }),
+            Err(e) => {
+                tracing::debug!("recall: no passage for {data_id}: {e:#}");
+                None
+            }
+        }
     }
 
     /// All distinct ancestors of a node (BFS upward), nearest first.

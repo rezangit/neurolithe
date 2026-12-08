@@ -15,6 +15,8 @@ pub struct NeurolitheApp {
     retrieval_service: RetrievalService,
     sleep_worker: SleepWorker,
     session_manager: SessionManager,
+    /// Earlier turns of a session shown to the fact extractor.
+    context_turns: usize,
 }
 
 impl NeurolitheApp {
@@ -46,7 +48,15 @@ impl NeurolitheApp {
                 crate::domain::tuning::SESSION_TOKEN_THRESHOLD,
                 crate::domain::tuning::SESSION_KEEP_RECENT,
             ),
+            context_turns: crate::domain::tuning::Learning::default().context_turns,
         }
+    }
+
+    /// Use `learning` (`[stm]` config) instead of the defaults.
+    pub fn with_learning(mut self, learning: crate::domain::tuning::Learning) -> Self {
+        self.context_turns = learning.context_turns;
+        self.sleep_worker.set_merge_policy(learning.merge_policy);
+        self
     }
 
     /// Run one STM decay sweep (age-prioritization). Scheduled periodically by
@@ -77,14 +87,29 @@ impl NeurolitheApp {
         new_message: &str,
         ccl: &str,
     ) -> Result<ContextWindow> {
+        self.push_dialogue_at(tenant_id, session_id, new_message, ccl, None)
+            .await
+    }
+
+    /// [`Self::push_dialogue`] for a turn said at `occurred_at`
+    /// (`YYYY-MM-DD[...]`; `None` = now). The time is stored with the turn,
+    /// returned with dialogue hits, and lets fact extraction turn relative
+    /// dates into absolute ones. The session's previous turns (up to
+    /// `[stm] extraction_context_turns`) are shown to the extractor as
+    /// context.
+    pub async fn push_dialogue_at(
+        &self,
+        tenant_id: &str,
+        session_id: &str,
+        new_message: &str,
+        ccl: &str,
+        occurred_at: Option<&str>,
+    ) -> Result<ContextWindow> {
+        let tenant = TenantId(tenant_id.to_string());
+        let session = SessionId(session_id.to_string());
         let (mut ctx, episode_id) = self
             .session_manager
-            .push_dialogue(
-                &TenantId(tenant_id.to_string()),
-                &SessionId(session_id.to_string()),
-                new_message,
-                ccl,
-            )
+            .push_dialogue(&tenant, &session, new_message, ccl, occurred_at)
             .await?;
 
         // Learn from the new message, attributing facts to the episode it was
@@ -99,12 +124,13 @@ impl NeurolitheApp {
             raw_dialogue: new_message.to_string(),
             ccl: ccl.to_string(),
             created_at: None,
+            occurred_at: occurred_at.map(str::to_string),
         };
         if !self.sleep_worker.extracts() {
             // No chat LLM configured: nothing can be extracted. Not an error —
             // the dialogue is archived — but reported so the caller knows.
             ctx.learning_error = Some(LLM_NOT_CONFIGURED.to_string());
-        } else if let Err(e) = self.sleep_worker.process_episode(&episode).await {
+        } else if let Err(e) = self.learn(&episode, episode_id).await {
             tracing::warn!(
                 "dialogue archived as episode {episode_id}, but fact extraction failed: {e:#}"
             );
@@ -112,6 +138,20 @@ impl NeurolitheApp {
         }
 
         Ok(ctx)
+    }
+
+    /// Extract facts from a just-archived turn, reading it in the context of
+    /// the turns before it in its session.
+    async fn learn(&self, episode: &Episode, episode_id: i64) -> Result<()> {
+        let context = self.memory_repo.recent_episodes(
+            &episode.tenant_id,
+            &episode.session_id,
+            episode_id,
+            self.context_turns,
+        )?;
+        self.sleep_worker
+            .process_episode_with_context(episode, &context)
+            .await
     }
 
     /// Stores raw memory dialogue (Episode) and extracts facts via the Sleep pipeline.
@@ -130,6 +170,7 @@ impl NeurolitheApp {
             raw_dialogue: dialogue.to_string(),
             ccl: ccl.to_string(),
             created_at: None,
+            occurred_at: None,
         };
 
         let ep_id = self.memory_repo.store_episode(&ep)?;
@@ -297,7 +338,97 @@ mod tests {
             1,
             "the extracted fact must be stored: {export}"
         );
-        assert_eq!(facts[0]["fact"], "learned: I moved to Lyon");
+        let fact = facts[0]["fact"].as_str().unwrap();
+        assert!(fact.starts_with("learned: "), "{fact}");
+        assert!(fact.ends_with("I moved to Lyon"), "{fact}");
+    }
+
+    /// Records what the extractor was given.
+    struct Recorder {
+        inputs: std::sync::Mutex<Vec<String>>,
+    }
+
+    #[async_trait]
+    impl ChatModel for Recorder {
+        async fn extract_facts(
+            &self,
+            dialogue: &str,
+            _c: &[CclDefinition],
+        ) -> Result<Vec<ExtractedFact>> {
+            self.inputs.lock().unwrap().push(dialogue.to_string());
+            Ok(vec![])
+        }
+        async fn generate_ccl_description(&self, _n: &str, _c: &str) -> Result<String> {
+            Ok("d".into())
+        }
+        async fn compress_context(&self, _m: &str) -> Result<String> {
+            Ok("summary".into())
+        }
+    }
+
+    #[async_trait]
+    impl Embedder for Recorder {
+        async fn embed_text(&self, _t: &str) -> Result<Vec<f32>> {
+            Ok(vec![0.5, 0.1, 0.0, 0.0])
+        }
+    }
+
+    /// Issue 1: the extractor reads a turn with its date and the session's
+    /// previous turns (bounded by `context_turns`), never another session's.
+    #[tokio::test]
+    async fn extractor_sees_date_and_previous_turns() {
+        let conn = init_db(None as Option<&String>).unwrap();
+        init_schema(&conn, 4).unwrap();
+        let rec = Arc::new(Recorder {
+            inputs: std::sync::Mutex::new(Vec::new()),
+        });
+        let app = NeurolitheApp::new(
+            Arc::new(SqliteMemoryRepository::new(conn)),
+            Models::new(rec.clone(), Some(rec.clone())),
+            7.0,
+            1.0,
+            &crate::domain::thresholds::Thresholds::text_embedding_004(),
+        )
+        .with_learning(crate::domain::tuning::Learning {
+            context_turns: 2,
+            merge_policy: crate::domain::tuning::MergePolicy::Refine,
+        });
+        for (session, msg, at) in [
+            ("s1", "Ana: I adopted a dog.", "2023-05-01"),
+            ("s2", "Other session line", "2023-05-02"),
+            ("s1", "Ben: What is its name?", "2023-05-07"),
+            (
+                "s1",
+                "Ana: Rex. We went to the beach last Saturday.",
+                "2023-05-08",
+            ),
+        ] {
+            app.push_dialogue_at("t", session, msg, "reality", Some(at))
+                .await
+                .unwrap();
+        }
+        let last = rec.inputs.lock().unwrap().last().unwrap().clone();
+        assert!(last.starts_with("Message date: 2023-05-08"), "{last}");
+        assert!(
+            last.contains("[2023-05-01] Ana: I adopted a dog."),
+            "{last}"
+        );
+        assert!(
+            last.contains("[2023-05-07] Ben: What is its name?"),
+            "{last}"
+        );
+        assert!(!last.contains("Other session"), "{last}");
+        assert!(last.ends_with("Ana: Rex. We went to the beach last Saturday."));
+
+        let app = app.with_learning(crate::domain::tuning::Learning {
+            context_turns: 0,
+            merge_policy: crate::domain::tuning::MergePolicy::Refine,
+        });
+        app.push_dialogue_at("t", "s1", "Ana: bye", "reality", None)
+            .await
+            .unwrap();
+        let last = rec.inputs.lock().unwrap().last().unwrap().clone();
+        assert!(!last.contains(crate::domain::extraction::CONTEXT_HEADING));
     }
 
     /// REV-1: an extraction failure after the message is archived still returns
@@ -383,8 +514,10 @@ mod tests {
             dialogue: &str,
             _c: &[CclDefinition],
         ) -> Result<Vec<ExtractedFact>> {
+            // The new message is the input's last line.
+            let message = dialogue.lines().last().unwrap_or_default();
             Ok(vec![ExtractedFact {
-                fact: dialogue.to_string(),
+                fact: message.to_string(),
                 ccl: "reality".into(),
                 tags: vec![],
                 relationships: vec![],
@@ -401,7 +534,7 @@ mod tests {
     #[async_trait]
     impl Embedder for TwoFacts {
         async fn embed_text(&self, t: &str) -> Result<Vec<f32>> {
-            Ok(if t.starts_with("beta") {
+            Ok(if t.contains("beta") {
                 vec![1.0, 0.25, 0.0, 0.0]
             } else {
                 vec![1.0, 0.0, 0.0, 0.0]
@@ -429,7 +562,12 @@ mod tests {
             7.0,
             1.0,
             &thresholds,
-        );
+        )
+        // `Replace` merges on distance alone, which is what this test checks.
+        .with_learning(crate::domain::tuning::Learning {
+            context_turns: 4,
+            merge_policy: crate::domain::tuning::MergePolicy::Replace,
+        });
         app.push_dialogue("t", "s", "alpha fact", "reality")
             .await
             .unwrap();

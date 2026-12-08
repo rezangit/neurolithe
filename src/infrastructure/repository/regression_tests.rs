@@ -75,6 +75,7 @@ fn delete_tenant_with_edges_removes_everything_and_spares_others() {
             raw_dialogue: "hi".into(),
             ccl: "reality".into(),
             created_at: None,
+            occurred_at: None,
         })
         .unwrap();
     let mut a1 = fact("A", "alice");

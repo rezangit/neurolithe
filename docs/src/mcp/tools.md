@@ -25,15 +25,16 @@ Tools marked *pinned: hidden* are not listed when the server runs with `[mcp] al
 
 ### push_dialogue
 
-**Push a dialogue turn** — Push the latest conversation turn to short-term memory. The turn is archived, facts are extracted from it (when a chat LLM is configured), and the optimized context window is returned: {summary, recent_messages, relevant_facts, learning_error?, warnings?}. Extraction problems are reported in the result, not as a failure; don't retry because of them (the turn is already archived).
+**Push a dialogue turn** — Push the latest conversation turn to short-term memory. The turn is archived, facts are extracted from it (when a chat LLM is configured), and the optimized context window is returned: {summary, recent_messages, relevant_facts, learning_error?, warnings?}. Extraction problems are reported in the result, not as a failure; don't retry because of them (the turn is already archived). Pass `timestamp` when the turn was said at another time than now (e.g. importing a past conversation): relative dates in it are resolved against that date, and dialogue hits report it.
 
 Annotations: `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint: false`, `openWorldHint: false`.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `session_id` | string | yes | The conversation's session id. (≤ 256 bytes) |
-| `new_message` | string | yes | The new dialogue turn. (≤ 65,536 bytes) |
+| `new_message` | string | yes | The new dialogue turn. Prefix it with the speaker's name (e.g. 'Ana: ...') when there are several. (≤ 65,536 bytes) |
 | `ccl` | string | no | Cognitive context layer. Defaults to 'reality'. (≤ 256 bytes) |
+| `timestamp` | string | no | When the turn was said (YYYY-MM-DD, optionally with a time). Defaults to now. (≤ 40 bytes) |
 
 ### store_memory
 
@@ -49,7 +50,7 @@ Annotations: `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint: f
 
 ### query_memory
 
-**Search short-term memory** — Search SHORT-TERM working memory (recent, decaying facts) for relevant context. Hybrid keyword + semantic search; returns facts (best first) with 1-hop connections and temporal bounds, and each direct hit's fused score when the server enables scores. Reading a fact reinforces it (its relevance is restored and its decay clock restarts). For the permanent document archive, use recall_ltm.
+**Search short-term memory** — Search SHORT-TERM working memory (recent, decaying facts) for relevant context. Hybrid keyword + semantic search; returns facts (best first) with 1-hop connections and temporal bounds, and each direct hit's fused score when the server enables scores. Reading a fact reinforces it (its relevance is restored and its decay clock restarts). Up to `dialogue_k` original dialogue turns (source "dialogue", with occurred_at) follow the facts, and `ltm_k` archive documents (source "document", with data_id and the matching passage) after those. `max_distance` drops hits farther than that vector distance from the query, so an empty result means nothing relevant is stored; each hit then reports its distance. For the permanent document archive alone, use recall_ltm.
 
 Annotations: `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`.
 
@@ -57,12 +58,15 @@ Annotations: `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint: t
 |---|---|---|---|
 | `query` | string | yes | What to look for. (≤ 4,096 bytes) |
 | `ccl_filter` | string[] | no | Cognitive layers to search. Defaults to ['reality']. (≤ 32 items) |
+| `dialogue_k` | integer | no | Original dialogue turns to add after the facts. Defaults to the server's [retrieval] dialogue_k (5); 0 = none. (0–50) |
 | `k` | integer | no | Max results to return; larger values are clamped. Defaults to 10. (1–100) |
+| `ltm_k` | integer | no | Long-term archive documents to add after the facts and dialogue. Defaults to 0 (none). (0–50) |
+| `max_distance` | number | no | Drop hits farther than this vector distance from the query (L2; with unit-length embeddings 0 = identical, about 1.4 = unrelated). Defaults to the server's [retrieval] max_distance (none). (≥ 0) |
 | `time_filter` | object | no | Optional temporal bounds. (fields `after`, `before`) |
 
 ### recall_ltm
 
-**Search the long-term archive** — Search the PERMANENT long-term archive (all filed documents and notes) by meaning and by the words of each document's full text, fused into one ranking. Reference-returning: each hit carries the document's dataId, provenance, ancestor concepts and vector distance (and its fused score, when the server enables scores), so you can fetch the original. The primary tool for finding a document, receipt, letter, or report.
+**Search the long-term archive** — Search the PERMANENT long-term archive (all filed documents and notes) by meaning and by the words of each document's full text, fused into one ranking. Reference-returning: each hit carries the document's dataId, provenance, ancestor concepts and vector distance (and its fused score, when the server enables scores), plus, for a document, the passage of its text that best matches the query, so you can answer from it or fetch the original. The primary tool for finding a document, receipt, letter, or report.
 
 Annotations: `readOnlyHint: true`, `idempotentHint: true`, `openWorldHint: false`.
 

@@ -225,12 +225,18 @@ fn fake_response(path: &str, body: &Value, dim: usize) -> (&'static str, Value) 
             .last()
             .and_then(|m| m["content"].as_str())
             .unwrap_or_default();
-        let content = if system.contains("Extract independent factual statements") {
-            if user.contains(MALFORMED_EXTRACTION) {
+        let content = if system.contains("You extract memories from one turn") {
+            // The input wraps the turn in its date and context; the fake
+            // extracts from the new message alone.
+            let message = user
+                .split_once(EXTRACTION_MESSAGE_HEADING)
+                .map(|(_, m)| m)
+                .unwrap_or(user);
+            if message.contains(MALFORMED_EXTRACTION) {
                 // Not JSON at all: makes fact extraction fail.
                 "this is {not valid json".to_string()
             } else {
-                fake_extraction(user).to_string()
+                fake_extraction(message).to_string()
             }
         } else if system.contains("memory layer") || user.contains("memory layer") {
             "A test memory layer.".to_string()
@@ -249,6 +255,9 @@ fn fake_response(path: &str, body: &Value, dim: usize) -> (&'static str, Value) 
         json!({"error": {"message": "unknown path"}}),
     )
 }
+
+/// Heading of the new message in the extractor input (`domain::extraction`).
+pub const EXTRACTION_MESSAGE_HEADING: &str = "New message (extract facts from this):";
 
 /// The fact text the fake LLM "extracts" from a dialogue turn.
 pub fn extracted_fact_text(dialogue: &str) -> String {

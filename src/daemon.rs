@@ -196,13 +196,16 @@ impl SqliteWorkspaceHost {
 
     /// The MCP-facing services over one workspace's repositories.
     pub fn services(&self, repos: &WorkspaceRepos) -> WorkspaceServices {
-        let app = Arc::new(NeurolitheApp::new(
-            repos.stm.clone(),
-            self.models.clone(),
-            self.config.decay.default_half_life_days,
-            self.config.decay.working_half_life_days(),
-            &repos.thresholds,
-        ));
+        let app = Arc::new(
+            NeurolitheApp::new(
+                repos.stm.clone(),
+                self.models.clone(),
+                self.config.decay.default_half_life_days,
+                self.config.decay.working_half_life_days(),
+                &repos.thresholds,
+            )
+            .with_learning(self.config.learning()),
+        );
         self.services_with_app(repos, app)
     }
 
@@ -226,7 +229,8 @@ impl SqliteWorkspaceHost {
                 RetrievalService::new(self.models.embedder.clone(), repos.stm.clone()),
                 LtmRetrieval::new(repos.ltm.clone()).with_ranking(self.config.retrieval.ranking()),
                 self.models.embedder.clone(),
-            ),
+            )
+            .with_ranking(self.config.retrieval.ranking()),
             documents: DocumentService::new(
                 repos.ltm.clone(),
                 self.models.embedder.clone(),
@@ -547,13 +551,16 @@ mod full {
         host.embed_spine(&config.workspace, &repos).await;
 
         // --- services ---
-        let app = Arc::new(NeurolitheApp::new(
-            stm_repo.clone(),
-            models.clone(),
-            config.decay.default_half_life_days,
-            config.decay.working_half_life_days(),
-            &repos.thresholds,
-        ));
+        let app = Arc::new(
+            NeurolitheApp::new(
+                stm_repo.clone(),
+                models.clone(),
+                config.decay.default_half_life_days,
+                config.decay.working_half_life_days(),
+                &repos.thresholds,
+            )
+            .with_learning(config.learning()),
+        );
         let ingestion = Arc::new(IngestionService::new(
             stm_repo.clone(),
             ltm_repo.clone(),
@@ -626,11 +633,14 @@ mod full {
 
         // --- query consumer (memory.query -> memory.result), distinct group id ---
         let query = if config.bus_query.enabled {
-            let query_service = Arc::new(QueryService::new(
-                RetrievalService::new(embedder.clone(), stm_repo.clone()),
-                LtmRetrieval::new(ltm_repo.clone()).with_ranking(config.retrieval.ranking()),
-                embedder.clone(),
-            ));
+            let query_service = Arc::new(
+                QueryService::new(
+                    RetrievalService::new(embedder.clone(), stm_repo.clone()),
+                    LtmRetrieval::new(ltm_repo.clone()).with_ranking(config.retrieval.ranking()),
+                    embedder.clone(),
+                )
+                .with_ranking(config.retrieval.ranking()),
+            );
             Some(Arc::new(QueryConsumer::new(&config.kafka, query_service)?))
         } else {
             None

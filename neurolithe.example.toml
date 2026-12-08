@@ -76,6 +76,9 @@ provider = "none"
 # leg_k_factor = 4       # each list ranks leg_k_factor × k candidates (1–50)
 # fts_stopwords = true   # drop English stop-words from the keyword query
 # include_scores = false # add each direct hit's fused `score` to results
+# dialogue_k = 5         # original dialogue turns query_memory adds after the facts (0–50; 0 = none)
+# passage_chars = 600    # length of the matching passage returned with a document hit (50–8000)
+# max_distance = 1.0     # drop hits farther than this from the query (unset = no cutoff)
 
 # [log]
 # Diagnostics go to stderr only (stdout is the MCP transport). RUST_LOG, when
@@ -96,6 +99,9 @@ provider = "none"
 # [stm]
 # assimilation_threshold = 0.40   # a new fact this close IS the existing fact
 # accommodation_threshold = 0.58  # this close: the new fact refines the existing one
+# extraction_context_turns = 4    # earlier turns of the session shown to the fact extractor (0–20)
+# merge_policy = "refine"         # "refine": a similar fact replaces the old one only if it says
+#                                 # everything the old one did; "replace": always (pre-0.5 behaviour)
 #
 # Legacy calibration for text-embedding-004 (768-dim, NeuroLithe <= 0.2),
 # measured on a real corpus. Applied automatically whenever that embedding

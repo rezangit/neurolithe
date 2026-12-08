@@ -1,4 +1,4 @@
-use crate::domain::models::{MemoryResult, TenantId, TimeFilter};
+use crate::domain::models::{MemoryResult, RecallOptions, TenantId, TimeFilter};
 use crate::domain::ports::{Embedder, MemoryRepository};
 use anyhow::Result;
 use std::sync::Arc;
@@ -41,6 +41,60 @@ impl RetrievalService {
         )?;
 
         Ok(results)
+    }
+
+    /// Embed a query once, to reuse across [`Self::facts`] and
+    /// [`Self::dialogue`].
+    pub async fn embed(&self, text: &str) -> Result<Vec<f32>> {
+        self.embedder.embed_text(text).await
+    }
+
+    /// [`Self::query`] for an already-embedded query, with recall options
+    /// (relevance cutoff, distances).
+    #[allow(clippy::too_many_arguments)]
+    pub fn facts(
+        &self,
+        tenant_id: &TenantId,
+        raw_query: &str,
+        embedding: &[f32],
+        time_filter: &TimeFilter,
+        ccl_filter: &[String],
+        limit: usize,
+        opts: &RecallOptions,
+    ) -> Result<Vec<MemoryResult>> {
+        self.memory_repo.query_facts(
+            raw_query,
+            embedding,
+            tenant_id,
+            time_filter,
+            ccl_filter,
+            limit,
+            opts,
+        )
+    }
+
+    /// The `limit` original dialogue turns that best match the query
+    /// (`source = "dialogue"`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn dialogue(
+        &self,
+        tenant_id: &TenantId,
+        raw_query: &str,
+        embedding: &[f32],
+        time_filter: &TimeFilter,
+        ccl_filter: &[String],
+        limit: usize,
+        opts: &RecallOptions,
+    ) -> Result<Vec<MemoryResult>> {
+        self.memory_repo.search_episodes(
+            raw_query,
+            embedding,
+            tenant_id,
+            time_filter,
+            ccl_filter,
+            limit,
+            opts,
+        )
     }
 
     /// Recency backbone for the working-memory map (STM-WORKING-MEMORY slice 3):

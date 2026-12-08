@@ -50,6 +50,16 @@ pub struct Ranking {
     pub fts_stopwords: bool,
     /// Return each direct hit's fused score with the results.
     pub include_scores: bool,
+    /// Original dialogue turns an STM recall adds after its facts (their own
+    /// slots: they never displace a fact). 0 = off.
+    pub dialogue_k: usize,
+    /// Length (characters) of the matching passage an LTM document hit
+    /// carries. 0 = no passages.
+    pub passage_chars: usize,
+    /// Drop hits whose vector distance from the query is above this, so a
+    /// query about something never said can come back empty. `None` = off
+    /// (the nearest hits are always returned).
+    pub max_distance: Option<f64>,
 }
 
 /// Default RRF damping constant. The RRF paper's 60 barely separates rank 1
@@ -66,6 +76,14 @@ pub const DEFAULT_LEG_K_FACTOR: usize = 4;
 pub const MAX_LEG_K_FACTOR: usize = 50;
 /// Largest accepted `rrf_k`.
 pub const MAX_RRF_K: f64 = 10_000.0;
+/// Default number of dialogue turns a recall adds after its facts.
+pub const DEFAULT_DIALOGUE_K: usize = 5;
+/// Largest accepted `dialogue_k`.
+pub const MAX_DIALOGUE_K: usize = 50;
+/// Default passage length for LTM document hits, in characters.
+pub const DEFAULT_PASSAGE_CHARS: usize = 600;
+/// Largest accepted `passage_chars`.
+pub const MAX_PASSAGE_CHARS: usize = 8_000;
 
 impl Default for Ranking {
     fn default() -> Self {
@@ -76,6 +94,9 @@ impl Default for Ranking {
             leg_k_factor: DEFAULT_LEG_K_FACTOR,
             fts_stopwords: true,
             include_scores: false,
+            dialogue_k: DEFAULT_DIALOGUE_K,
+            passage_chars: DEFAULT_PASSAGE_CHARS,
+            max_distance: None,
         }
     }
 }
@@ -108,8 +129,65 @@ impl Ranking {
                 self.leg_k_factor
             ));
         }
+        if self.dialogue_k > MAX_DIALOGUE_K {
+            problems.push(format!(
+                "dialogue_k must be from 0 to {MAX_DIALOGUE_K} (got {})",
+                self.dialogue_k
+            ));
+        }
+        if self.passage_chars > MAX_PASSAGE_CHARS {
+            problems.push(format!(
+                "passage_chars must be from 0 to {MAX_PASSAGE_CHARS} (got {})",
+                self.passage_chars
+            ));
+        }
+        if let Some(d) = self.max_distance
+            && !(d.is_finite() && d >= 0.0)
+        {
+            problems.push(format!(
+                "max_distance must be a finite number >= 0 (got {d})"
+            ));
+        }
         problems
     }
+}
+
+/// How the sleep pipeline writes what it learns from a dialogue turn
+/// (`[stm]` in the config file).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Learning {
+    /// Earlier turns of the same session shown to the fact extractor as
+    /// context, so it can name who "she" is and what "it" refers to. 0 = the
+    /// new message alone.
+    pub context_turns: usize,
+    /// What happens when a new fact lands near (but not on) an existing one.
+    pub merge_policy: MergePolicy,
+}
+
+/// Default number of earlier turns shown to the fact extractor.
+pub const DEFAULT_CONTEXT_TURNS: usize = 4;
+/// Largest accepted `extraction_context_turns`.
+pub const MAX_CONTEXT_TURNS: usize = 20;
+
+impl Default for Learning {
+    fn default() -> Self {
+        Self {
+            context_turns: DEFAULT_CONTEXT_TURNS,
+            merge_policy: MergePolicy::Refine,
+        }
+    }
+}
+
+/// What the conflict resolver does with a new fact that is similar to an
+/// existing one (between the assimilation and accommodation distances).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MergePolicy {
+    /// Replace the existing fact only when the new one says everything it
+    /// said (a refinement); otherwise keep both. Nothing is lost.
+    Refine,
+    /// The new fact always replaces the existing one (the pre-0.5 rule).
+    Replace,
 }
 
 #[cfg(test)]
@@ -132,6 +210,9 @@ mod tests {
         assert_eq!(r.leg_k_factor, 4);
         assert!(r.fts_stopwords);
         assert!(!r.include_scores);
+        assert_eq!(r.dialogue_k, 5);
+        assert_eq!(r.passage_chars, 600);
+        assert_eq!(r.max_distance, None);
     }
 
     #[test]
@@ -148,6 +229,11 @@ mod tests {
         assert_eq!(bad(|r| r.keyword_weight = f64::INFINITY).len(), 1);
         assert_eq!(bad(|r| r.leg_k_factor = 0).len(), 1);
         assert_eq!(bad(|r| r.leg_k_factor = MAX_LEG_K_FACTOR + 1).len(), 1);
+        assert_eq!(bad(|r| r.dialogue_k = MAX_DIALOGUE_K + 1).len(), 1);
+        assert_eq!(bad(|r| r.passage_chars = MAX_PASSAGE_CHARS + 1).len(), 1);
+        assert_eq!(bad(|r| r.max_distance = Some(-0.1)).len(), 1);
+        assert_eq!(bad(|r| r.max_distance = Some(f64::NAN)).len(), 1);
+        assert!(bad(|r| r.max_distance = Some(0.4)).is_empty());
         let both_zero = bad(|r| {
             r.vector_weight = 0.0;
             r.keyword_weight = 0.0;

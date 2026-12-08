@@ -655,6 +655,18 @@ impl LtmRepository for SqliteLtmRepository {
         Ok(())
     }
 
+    fn document_body(&self, data_id: &str) -> Result<Option<String>> {
+        use rusqlite::OptionalExtension;
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT body FROM doc_bodies WHERE data_id = ?1",
+                params![data_id],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
     fn delete_document_body(&self, data_id: &str) -> Result<()> {
         self.conn.execute(
             "DELETE FROM doc_bodies WHERE data_id = ?1",

@@ -317,3 +317,95 @@ fn stale_tenant_id_argument_is_ignored() {
     );
     assert_eq!(h.exported_facts(None), vec!["Ivy likes jazz".to_string()]);
 }
+
+/// The LoCoMo fixes over MCP: a timestamped turn comes back as a dialogue
+/// hit with its date; `ltm_k` adds archive documents with their passage;
+/// `max_distance` lets an unrelated query come back empty; bad arguments
+/// are clear errors. Without the new arguments the result is still a list
+/// of facts.
+#[test]
+fn query_memory_returns_dialogue_documents_and_respects_cutoff() {
+    let mut h = Harness::start();
+    h.call(
+        "push_dialogue",
+        json!({"session_id": "s1", "new_message": "Ana: I painted a lake sunrise",
+               "timestamp": "2023-05-08T13:56:00"}),
+    )
+    .assert_ok();
+    h.call(
+        "remember_document",
+        json!({"title": "Plumbing invoice", "data_id": "doc_plumb",
+               "text": "Invoice. The plumber replaced the kitchen sink trap on Tuesday."}),
+    )
+    .assert_ok();
+
+    let res = h.call(
+        "query_memory",
+        json!({"query": "Ana painted a lake sunrise", "dialogue_k": 3, "ltm_k": 2}),
+    );
+    res.assert_ok();
+    let items = res.json();
+    let items = items.as_array().expect("still an array");
+    let turn = items
+        .iter()
+        .find(|i| i["source"] == "dialogue")
+        .unwrap_or_else(|| panic!("no dialogue hit: {items:?}"));
+    assert_eq!(turn["fact"], "Ana: I painted a lake sunrise");
+    assert_eq!(turn["occurred_at"], "2023-05-08T13:56:00");
+    let doc = items
+        .iter()
+        .find(|i| i["source"] == "document")
+        .unwrap_or_else(|| panic!("no document hit: {items:?}"));
+    assert_eq!(doc["data_id"], "doc_plumb");
+    assert!(doc["distance"].is_number(), "{doc}");
+
+    // dialogue_k 0: facts only, none of them dialogue.
+    let res = h.call(
+        "query_memory",
+        json!({"query": "Ana painted a lake sunrise", "dialogue_k": 0}),
+    );
+    assert!(
+        res.json()
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i.get("source").is_none()),
+        "{}",
+        res.json()
+    );
+
+    // Unrelated query under a tight cutoff: nothing relevant.
+    let res = h.call(
+        "query_memory",
+        json!({"query": "quantum chromodynamics lecture", "max_distance": 0.3, "ltm_k": 2}),
+    );
+    res.assert_ok();
+    assert_eq!(res.json(), json!([]));
+
+    // recall_ltm carries the matching passage.
+    let res = h.call("recall_ltm", json!({"query": "kitchen sink plumber"}));
+    res.assert_ok();
+    let entries = res.json();
+    let hit = entries
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["dataId"] == "doc_plumb")
+        .unwrap_or_else(|| panic!("{entries}"));
+    assert!(
+        hit["passage"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("kitchen sink"),
+        "{hit}"
+    );
+
+    // Bad arguments.
+    let bad = h.call(
+        "push_dialogue",
+        json!({"session_id": "s1", "new_message": "x", "timestamp": "last Tuesday"}),
+    );
+    assert!(bad.is_error, "a free-text timestamp is rejected");
+    let bad = h.call("query_memory", json!({"query": "x", "max_distance": -1}));
+    assert!(bad.is_error, "a negative max_distance is rejected");
+}

@@ -36,7 +36,24 @@ pub struct Episode {
     pub raw_dialogue: String,
     pub ccl: String,
     pub created_at: Option<String>,
+    /// When the turn was said, as the caller gave it (`YYYY-MM-DD[...]`).
+    /// `None` when unknown; `created_at` is then the best guess. Fact
+    /// extraction resolves relative dates ("last Saturday") against it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occurred_at: Option<String>,
 }
+
+/// Where a recall hit came from (`MemoryResult::source`). Facts carry no
+/// source, so existing callers see the fact results they always did.
+pub const SOURCE_DIALOGUE: &str = "dialogue";
+/// A hit that is a long-term-memory document (see `query_memory`'s `ltm_k`).
+pub const SOURCE_DOCUMENT: &str = "document";
+
+/// Payload `kind` of an entity node: the target of an extracted relationship
+/// (a person, place or thing named by a fact). Entities hold the graph
+/// together but are not facts, so recall never returns them as hits; they
+/// appear in their facts' `connections` instead.
+pub const ENTITY_KIND: &str = "entity";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MemoryNode {
@@ -71,6 +88,15 @@ pub struct Edge {
     pub weight: f64,
 }
 
+/// Per-call recall options beyond the query itself.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RecallOptions {
+    /// Drop hits whose vector distance from the query is above this.
+    pub max_distance: Option<f64>,
+    /// Report each hit's vector distance.
+    pub with_distance: bool,
+}
+
 /// Temporal filter for memory queries
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TimeFilter {
@@ -103,6 +129,36 @@ pub struct MemoryResult {
     /// recency reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub score: Option<f64>,
+    /// Vector distance from the query (smaller is closer) of a direct hit,
+    /// when the caller asked for a relevance cutoff (`max_distance`) or
+    /// `[retrieval] include_scores` is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distance: Option<f64>,
+    /// `"dialogue"` for an original dialogue turn, `"document"` for a
+    /// long-term-memory document; absent for an extracted fact.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// When a dialogue hit was said (`push_dialogue`'s `timestamp`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occurred_at: Option<String>,
+}
+
+impl MemoryResult {
+    /// A result with only its text and layer set; the rest empty.
+    pub fn bare(fact: String, ccl: String, last_updated: String) -> Self {
+        Self {
+            fact,
+            ccl,
+            last_updated,
+            connections: Vec::new(),
+            data_id: None,
+            context_key: None,
+            score: None,
+            distance: None,
+            source: None,
+            occurred_at: None,
+        }
+    }
 }
 
 /// A 1-hop connection returned in query results

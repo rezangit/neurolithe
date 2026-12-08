@@ -6,6 +6,7 @@ use crate::application::ltm_retrieval::RECALL_MAX_K;
 use crate::application::query_service::{QueryRequest, QueryScope};
 use crate::application::workspace::WorkspaceManager;
 use crate::domain::models::WORKSPACE_TENANT;
+use crate::domain::tuning::MAX_DIALOGUE_K;
 use crate::interfaces::bus_query::flatten_recall;
 use serde::Serialize;
 use serde_json::Value;
@@ -66,9 +67,10 @@ pub async fn call(manager: &WorkspaceManager, tool: &str, args: &Args<'_>) -> Ar
             let session_id = args.req_str("session_id", MAX_ID_BYTES)?;
             let new_message = args.req_str("new_message", MAX_MESSAGE_BYTES)?;
             let ccl = args.opt_str("ccl", MAX_ID_BYTES)?.unwrap_or("reality");
+            let timestamp = args.opt_date("timestamp")?;
             Outcome::json(
                 svc.app
-                    .push_dialogue(WORKSPACE_TENANT, session_id, new_message, ccl)
+                    .push_dialogue_at(WORKSPACE_TENANT, session_id, new_message, ccl, timestamp)
                     .await,
                 "Failed to process dialogue",
             )
@@ -136,14 +138,20 @@ pub async fn call(manager: &WorkspaceManager, tool: &str, args: &Args<'_>) -> Ar
 
 /// recall_ltm's entries: the bus door's wire entries (one per document
 /// leaf), plus each hit's fused `score` when `[retrieval] include_scores` is
-/// on. (The bus door itself keeps its fixed wire format.)
+/// on, and a document hit's matching `passage`. (The bus door itself keeps
+/// its fixed wire format.)
 fn recall_entries(hits: &[crate::application::ltm_retrieval::RecallResult]) -> Vec<Value> {
     hits.iter()
         .flat_map(|hit| {
             flatten_recall(hit).into_iter().map(move |entry| {
                 let mut value = serde_json::to_value(entry).unwrap_or(Value::Null);
-                if let (Some(score), Value::Object(map)) = (hit.score, &mut value) {
-                    map.insert("score".into(), score.into());
+                if let Value::Object(map) = &mut value {
+                    if let Some(score) = hit.score {
+                        map.insert("score".into(), score.into());
+                    }
+                    if let Some(passage) = &hit.passage {
+                        map.insert("passage".into(), passage.clone().into());
+                    }
                 }
                 value
             })
@@ -163,6 +171,8 @@ fn query_request(args: &Args, scope: QueryScope) -> ArgResult<QueryRequest> {
         QueryScope::Ltm => RECALL_MAX_K,
         _ => MAX_K,
     };
+    // The extras exist on query_memory only (recall_ltm ignores them).
+    let stm = scope == QueryScope::Stm;
     Ok(QueryRequest {
         scope,
         tenant: WORKSPACE_TENANT.to_string(),
@@ -171,6 +181,21 @@ fn query_request(args: &Args, scope: QueryScope) -> ArgResult<QueryRequest> {
         time_filter: args.time_filter()?,
         ccl: args.str_list("ccl_filter", MAX_CCL_FILTER)?,
         context_key: None,
+        dialogue_k: if stm {
+            args.opt_count("dialogue_k", 0, MAX_DIALOGUE_K)?
+        } else {
+            None
+        },
+        ltm_k: if stm {
+            args.opt_count("ltm_k", 0, RECALL_MAX_K)?
+        } else {
+            None
+        },
+        max_distance: if stm {
+            args.opt_non_negative("max_distance")?
+        } else {
+            None
+        },
     })
 }
 

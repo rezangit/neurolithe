@@ -100,6 +100,28 @@ impl<'a> Args<'a> {
         }
     }
 
+    /// An optional `YYYY-MM-DD[...]` date string.
+    pub fn opt_date(&self, name: &str) -> ArgResult<Option<&'a str>> {
+        match self.get(name) {
+            None => Ok(None),
+            Some(Value::String(s)) if is_iso_date_prefix(s) => Ok(Some(s.as_str())),
+            Some(_) => Err(format!(
+                "'{name}' must be a date string like 2026-01-31 (optionally with a time)"
+            )),
+        }
+    }
+
+    /// An optional finite, non-negative number.
+    pub fn opt_non_negative(&self, name: &str) -> ArgResult<Option<f64>> {
+        match self.get(name) {
+            None => Ok(None),
+            Some(v) => match v.as_f64() {
+                Some(x) if x.is_finite() && x >= 0.0 => Ok(Some(x)),
+                _ => Err(format!("'{name}' must be a non-negative number")),
+            },
+        }
+    }
+
     /// `time_filter: {after?, before?}` with `YYYY-MM-DD[...]` dates. Malformed
     /// input is an error, not silently ignored (QA-9).
     pub fn time_filter(&self) -> ArgResult<TimeFilter> {
@@ -157,6 +179,33 @@ mod tests {
             m.insert("k".into(), bad.clone());
             let err = Args(&m).count("k", 10, 1, 100).unwrap_err();
             assert!(err.contains("'k'"), "{bad}: {err}");
+        }
+    }
+
+    #[test]
+    fn dates_and_distances() {
+        let mut m = serde_json::Map::new();
+        m.insert("timestamp".into(), json!("2023-05-08T13:56:00"));
+        m.insert("max_distance".into(), json!(0.8));
+        assert_eq!(
+            Args(&m).opt_date("timestamp"),
+            Ok(Some("2023-05-08T13:56:00"))
+        );
+        assert_eq!(Args(&m).opt_non_negative("max_distance"), Ok(Some(0.8)));
+        assert_eq!(Args(&m).opt_date("absent"), Ok(None));
+        for (k, bad) in [
+            ("timestamp", json!("8 May")),
+            ("timestamp", json!(5)),
+            ("max_distance", json!(-1)),
+            ("max_distance", json!("1")),
+        ] {
+            m.insert(k.into(), bad);
+            let err = if k == "timestamp" {
+                Args(&m).opt_date(k).unwrap_err()
+            } else {
+                Args(&m).opt_non_negative(k).unwrap_err()
+            };
+            assert!(err.contains(k), "{err}");
         }
     }
 

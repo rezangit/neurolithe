@@ -158,6 +158,17 @@ pub struct StoreConfig {
     /// threshold. Unset → model default. `[stm]` only.
     #[serde(default)]
     pub accommodation_threshold: Option<f64>,
+    /// `[stm] extraction_context_turns` — earlier turns of the session shown
+    /// to the fact extractor as context (default 4, 0 = the new message
+    /// alone). `[stm]` only.
+    #[serde(default)]
+    pub extraction_context_turns: Option<usize>,
+    /// `[stm] merge_policy` — `"refine"` (default): a similar new fact
+    /// replaces an existing one only when it says everything the old one
+    /// said, otherwise both are kept; `"replace"`: the new fact always
+    /// replaces it (the pre-0.5 behaviour). `[stm]` only.
+    #[serde(default)]
+    pub merge_policy: Option<crate::domain::tuning::MergePolicy>,
 }
 
 impl AppConfig {
@@ -169,6 +180,17 @@ impl AppConfig {
             placement_min_margin: self.ltm.placement_min_margin,
             assimilation: self.stm.assimilation_threshold,
             accommodation: self.stm.accommodation_threshold,
+        }
+    }
+}
+
+impl AppConfig {
+    /// How the sleep pipeline writes what it learns (`[stm]`), defaulted.
+    pub fn learning(&self) -> crate::domain::tuning::Learning {
+        let d = crate::domain::tuning::Learning::default();
+        crate::domain::tuning::Learning {
+            context_turns: self.stm.extraction_context_turns.unwrap_or(d.context_turns),
+            merge_policy: self.stm.merge_policy.unwrap_or(d.merge_policy),
         }
     }
 }
@@ -483,8 +505,19 @@ pub struct RetrievalConfig {
     pub leg_k_factor: usize,
     /// Drop English stop-words from the keyword query (default true).
     pub fts_stopwords: bool,
-    /// Add each direct hit's fused `score` to query_memory results (default false).
+    /// Add each direct hit's fused `score` (and vector `distance`) to
+    /// query_memory results (default false).
     pub include_scores: bool,
+    /// Original dialogue turns query_memory adds after its facts (default 5,
+    /// 0 = off). A call's `dialogue_k` overrides it.
+    pub dialogue_k: usize,
+    /// Length in characters of the matching passage each LTM document hit
+    /// carries (default 600, 0 = off).
+    pub passage_chars: usize,
+    /// Default relevance cutoff: drop hits whose vector distance from the
+    /// query is above this (default unset = off). A call's `max_distance`
+    /// overrides it.
+    pub max_distance: Option<f64>,
 }
 
 impl Default for RetrievalConfig {
@@ -497,6 +530,9 @@ impl Default for RetrievalConfig {
             leg_k_factor: r.leg_k_factor,
             fts_stopwords: r.fts_stopwords,
             include_scores: r.include_scores,
+            dialogue_k: r.dialogue_k,
+            passage_chars: r.passage_chars,
+            max_distance: r.max_distance,
         }
     }
 }
@@ -511,6 +547,9 @@ impl RetrievalConfig {
             leg_k_factor: self.leg_k_factor,
             fts_stopwords: self.fts_stopwords,
             include_scores: self.include_scores,
+            dialogue_k: self.dialogue_k,
+            passage_chars: self.passage_chars,
+            max_distance: self.max_distance,
         }
     }
 }
@@ -723,6 +762,14 @@ impl AppConfig {
                 .into_iter()
                 .map(|p| format!("retrieval.{p}")),
         );
+        if let Some(n) = self.stm.extraction_context_turns
+            && n > crate::domain::tuning::MAX_CONTEXT_TURNS
+        {
+            problems.push(format!(
+                "stm.extraction_context_turns must be from 0 to {} (got {n})",
+                crate::domain::tuning::MAX_CONTEXT_TURNS
+            ));
+        }
 
         if problems.is_empty() {
             Ok(())

@@ -28,13 +28,16 @@ mod index_tests;
 #[cfg(test)]
 mod ranking_tests;
 #[cfg(test)]
+mod recall_tests;
+#[cfg(test)]
 mod regression_tests;
 #[cfg(test)]
 mod tests;
 
 use crate::domain::decay::DecayEngine;
 use crate::domain::models::{
-    CclDefinition, Edge, Episode, MemoryNode, MemoryResult, TenantId, TimeFilter,
+    CclDefinition, Edge, Episode, MemoryNode, MemoryResult, RecallOptions, SessionId, TenantId,
+    TimeFilter,
 };
 use crate::domain::ports::{MemoryRepository, StmNodeSummary, StmStats};
 use crate::domain::tuning::Ranking;
@@ -111,7 +114,7 @@ impl MemoryRepository for SqliteMemoryRepository {
         )
     }
 
-    fn query_with_graph(
+    fn query_facts(
         &self,
         query_text: &str,
         query_embedding: &[f32],
@@ -119,6 +122,7 @@ impl MemoryRepository for SqliteMemoryRepository {
         time_filter: &TimeFilter,
         ccl_filter: &[String],
         limit: usize,
+        opts: &RecallOptions,
     ) -> Result<Vec<MemoryResult>> {
         search::query_with_graph(
             &self.conn,
@@ -129,7 +133,45 @@ impl MemoryRepository for SqliteMemoryRepository {
             time_filter,
             ccl_filter,
             limit,
+            opts,
         )
+    }
+
+    fn search_episodes(
+        &self,
+        query_text: &str,
+        query_embedding: &[f32],
+        tenant_id: &TenantId,
+        time_filter: &TimeFilter,
+        ccl_filter: &[String],
+        limit: usize,
+        opts: &RecallOptions,
+    ) -> Result<Vec<MemoryResult>> {
+        search::search_episodes(
+            &self.conn,
+            &self.ranking,
+            query_text,
+            query_embedding,
+            tenant_id,
+            time_filter,
+            ccl_filter,
+            limit,
+            opts,
+        )
+    }
+
+    fn index_episode(&self, episode_id: i64, embedding: &[f32]) -> Result<()> {
+        graph::index_episode(&self.conn, episode_id, embedding)
+    }
+
+    fn recent_episodes(
+        &self,
+        tenant_id: &TenantId,
+        session_id: &SessionId,
+        before_id: i64,
+        limit: usize,
+    ) -> Result<Vec<Episode>> {
+        graph::recent_episodes(&self.conn, tenant_id, session_id, before_id, limit)
     }
 
     fn recent_in_context(

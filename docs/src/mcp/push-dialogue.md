@@ -33,14 +33,27 @@ their limits and the tool's annotations.
 
 ## Behavior
 
-1. Archives the raw message as an episode (ground truth). This always happens.
+1. Archives the raw message as an episode (ground truth), with its
+   `timestamp` if given. This always happens. The episode is also indexed
+   (keyword and meaning), so `query_memory` can return the original turn.
 2. Adds it to the in-memory session buffer. At most 256 sessions are kept; idle
    ones are evicted after 6 hours. The archived episodes are unaffected.
 3. If the buffer exceeds about 4,000 tokens, compresses the oldest messages into
    a summary. This needs a chat LLM.
 4. Extracts facts and relationships into the graph. This needs a chat LLM.
+   The extractor sees the turn's date (`timestamp`, else today) and the
+   session's previous turns (`[stm] extraction_context_turns`, default 4), so
+   facts name who they are about and carry absolute dates.
 5. Returns `[summary] + [recent messages] + [relevant graph facts]`.
 
 If extraction fails, or no chat LLM is configured, the call **still succeeds**
 (the message is safely archived) and reports the problem in `learning_error` or
 `warnings`. Don't retry because of it: a retry would archive the message twice.
+
+When you import a past conversation, pass each turn's `timestamp` and put the
+speaker's name in the message (`"Ana: ..."`):
+
+```json
+{"session_id": "chat-42", "new_message": "Ana: We went to the beach last Saturday.",
+ "timestamp": "2023-05-08T13:56:00"}
+```

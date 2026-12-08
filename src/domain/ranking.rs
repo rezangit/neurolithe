@@ -148,10 +148,36 @@ pub const STOP_WORDS: &[&str] = &[
 /// Most terms one keyword query carries (bounds pathological inputs).
 const MAX_QUERY_TERMS: usize = 32;
 
-fn is_stop_word(term: &str) -> bool {
+pub fn is_stop_word(term: &str) -> bool {
     STOP_WORDS
         .binary_search(&term.to_lowercase().as_str())
         .is_ok()
+}
+
+/// A light English stemmer for comparing words in Rust (the SQLite indexes
+/// use Porter): lowercase, then strip one common inflection, so "photos",
+/// "painting" and "visited" compare equal to "photo", "paint" and "visit".
+pub fn stem(word: &str) -> String {
+    let w = word.to_lowercase();
+    let n = w.chars().count();
+    let strip = |suffix: &str, min_len: usize| -> Option<String> {
+        (n >= min_len && w.ends_with(suffix)).then(|| w[..w.len() - suffix.len()].to_string())
+    };
+    strip("ies", 5)
+        .map(|s| s + "y")
+        .or_else(|| strip("ing", 6))
+        .or_else(|| strip("ed", 5))
+        .or_else(|| (!w.ends_with("ss")).then(|| strip("s", 4)).flatten())
+        .unwrap_or(w)
+}
+
+/// The content words of `text`, stemmed (see [`stem`]): alphanumeric runs of
+/// two or more characters that aren't stop-words.
+pub fn content_terms(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|t| t.chars().count() >= 2 && !is_stop_word(t))
+        .map(stem)
+        .collect()
 }
 
 /// Turn raw query text into a **safe** FTS5 MATCH expression, or `None` if it
@@ -251,6 +277,30 @@ pub fn rrf_fuse<K: Eq + Hash + Clone>(
 /// An absent rank sorts after every present one.
 fn rank_key(rank: Option<usize>) -> usize {
     rank.unwrap_or(usize::MAX)
+}
+
+#[cfg(test)]
+mod stem_tests {
+    use super::*;
+
+    #[test]
+    fn stems_common_inflections() {
+        assert_eq!(stem("Photos"), "photo");
+        assert_eq!(stem("painting"), "paint");
+        assert_eq!(stem("visited"), "visit");
+        assert_eq!(stem("hobbies"), "hobby");
+        assert_eq!(stem("class"), "class");
+        assert_eq!(stem("is"), "is");
+        assert_eq!(stem("sing"), "sing");
+    }
+
+    #[test]
+    fn content_terms_drop_stop_words_and_fragments() {
+        assert_eq!(
+            content_terms("Caroline's family went to the beaches"),
+            ["caroline", "family", "went", "beache"]
+        );
+    }
 }
 
 #[cfg(test)]
