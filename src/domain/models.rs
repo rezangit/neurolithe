@@ -102,6 +102,9 @@ pub struct RecallOptions {
     /// `None` = `[retrieval] graph_seed_hits`. (Not exposed on MCP; `eval`
     /// uses it to compare settings on one store.)
     pub graph_seed_hits: Option<usize>,
+    /// How the k results are picked from the ranked candidates (see
+    /// `domain::selection`): `None` = `[retrieval]` settings.
+    pub selection: Option<crate::domain::selection::Selection>,
 }
 
 /// Temporal filter for memory queries

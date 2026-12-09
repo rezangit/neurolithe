@@ -68,6 +68,9 @@ pub struct Ranking {
     pub graph_weight: f64,
     /// Also follow the entities of this many top direct hits, at half weight.
     pub graph_seed_hits: usize,
+    /// How a recall picks its k facts from the ranked candidates (see
+    /// `domain::selection`).
+    pub selection: crate::domain::selection::Selection,
 }
 
 /// Default graph-leg weight.
@@ -112,6 +115,7 @@ impl Default for Ranking {
             max_distance: None,
             graph_weight: DEFAULT_GRAPH_WEIGHT,
             graph_seed_hits: 0,
+            selection: crate::domain::selection::Selection::default(),
         }
     }
 }
@@ -163,6 +167,9 @@ impl Ranking {
                 self.graph_seed_hits
             ));
         }
+        if let Err(e) = self.selection.validate() {
+            problems.push(e.to_string());
+        }
         if let Some(d) = self.max_distance
             && !(d.is_finite() && d >= 0.0)
         {
@@ -185,9 +192,10 @@ pub struct Learning {
     /// What happens when a new fact lands near (but not on) an existing one.
     pub merge_policy: MergePolicy,
     /// Ask the extractor for the questions each fact answers, embed them with
-    /// the fact and index them (`[stm] fact_questions`, default on). Off: the
-    /// extractor is not asked, the fact alone is embedded, `enrich` does
-    /// nothing.
+    /// the fact and index them (`[stm] fact_questions`, default off since
+    /// 0.9). Off: the extractor is not asked, a new fact alone is embedded,
+    /// `enrich` does nothing. Questions already stored stay with their facts
+    /// either way (embedded, indexed, kept through merges).
     pub questions: bool,
     /// Entity names already in the store shown to the extractor, so it
     /// reuses them (`[stm] extraction_known_entities`, default 20, 0 = none).
@@ -208,7 +216,7 @@ impl Default for Learning {
         Self {
             context_turns: DEFAULT_CONTEXT_TURNS,
             merge_policy: MergePolicy::Refine,
-            questions: true,
+            questions: false,
             known_entities: DEFAULT_KNOWN_ENTITIES,
         }
     }

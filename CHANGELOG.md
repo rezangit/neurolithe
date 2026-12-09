@@ -3,6 +3,60 @@
 All notable changes to NeuroLithe are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.9.0] — 2026-12-09
+
+Questions whose answer is spread over several turns find more of it: a
+recall takes at most one fact per dialogue turn before taking a second, and
+the extractor links facts to the events, places, titles and objects they
+mention. Existing MCP calls and result fields are unchanged; the new config
+keys are optional. No migration, backfill or re-ingest is needed.
+
+### Changed
+
+- **`[stm] fact_questions` defaults to false.** On two benchmark
+  conversations stored questions made no measurable difference to answers
+  and cost 13–15% of ingest time. The switch and the code path stay.
+  Questions already stored are kept and still searched whatever the
+  setting: they are part of their fact's vector and keyword index, and a
+  fact that reinforces or refines one keeps them. Turning it off changes
+  only what new turns store.
+- **One fact per turn first.** `[retrieval] turn_cap` (default 1; 0 = the
+  0.8 ranking) caps the facts a recall takes from one dialogue turn; it
+  reads `[retrieval] pool_factor` × k candidates (default 3, 1–10) and fills
+  any slots left with the capped facts, so it never returns fewer. On the
+  labelled set, across four extractions, the top 10 then held every
+  evidence turn of 48–50 of 53 questions (45–47 before; multi-turn 23–26 of
+  28, before 21–22), single-turn questions unchanged, top 30 unchanged or
+  one better. Facts without a source turn are never capped.
+- **The extractor lists mid-level entities.** It is asked to list every
+  place, event or outing, activity, title, owned or made object and pet a
+  fact mentions, to reuse one name for the same event, and to read "we",
+  "our family" and "the kids" as the speaker's. On the labelled set: 95–102
+  entity nodes instead of 71–75, facts linked only to a speaker 38–47
+  instead of 59–80 (of ~350). Retrieval did not measurably change with it.
+  The system prompt grows by about 130 tokens per call (with questions off,
+  the default, it is still shorter than 0.8's default).
+
+### Added
+
+- `neurolithe eval`: "all evidence found" split into single- and
+  multi-turn questions, average distinct turns and context characters in
+  the top k, search time per variant, the facts-per-entity distribution and
+  facts linked only to a speaker; `--store <file>` keeps and reuses an
+  ingested store (variants compared on one extraction without model calls);
+  `--variants` filters the variants.
+- The labelled set gains a long conversation (114 turns, 139 facts, 62 on
+  one family) with eight questions whose evidence is 3–6 turns across
+  sessions, and ten single-turn questions. `eval/long_conversation.py`
+  writes it.
+
+### Measured and not kept
+
+Maximal marginal relevance on the candidate list, adding a top hit's best
+same- or adjacent-turn fact, ranking a broad node's facts by query match
+without the hub discount, and seeding the graph leg from the top 3 or 10
+hits: none improved "all evidence found" (adding neighbours lowered it).
+
 ## [0.8.0] — 2026-12-08
 
 The fact graph connects: facts about the same person, group or place land

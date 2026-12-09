@@ -273,6 +273,10 @@ pub struct EvalConfig {
     pub learning: Learning,
     /// The search variants compared: (name, options).
     pub modes: Vec<(String, RecallOptions)>,
+    /// Keep the ingested store in this file; when it already holds this
+    /// set's turns, search it without ingesting again (no model calls), so
+    /// variants can be compared on one extraction.
+    pub store: Option<std::path::PathBuf>,
 }
 
 /// Coverage of one search variant at one k.
@@ -288,12 +292,41 @@ pub struct Coverage {
     /// The same, for questions with two or more evidence turns.
     pub multi_complete: usize,
     pub multi_questions: usize,
+    /// The same, for questions with one evidence turn.
+    pub single_complete: usize,
+    pub single_questions: usize,
+    /// Distinct source turns among the top k, summed over questions.
+    pub distinct_turns: usize,
+    /// Characters of fact text in the top k, summed over questions (the
+    /// context a caller would read).
+    pub context_chars: usize,
 }
 
 impl Coverage {
     pub fn evidence_rate(&self) -> f64 {
         self.evidence_found as f64 / self.evidence_total.max(1) as f64
     }
+    /// Average distinct source turns in the top k.
+    pub fn avg_distinct_turns(&self) -> f64 {
+        self.distinct_turns as f64 / self.questions.max(1) as f64
+    }
+    /// Average characters of fact text in the top k.
+    pub fn avg_context_chars(&self) -> f64 {
+        self.context_chars as f64 / self.questions.max(1) as f64
+    }
+}
+
+/// One search variant's result.
+#[derive(Debug, Clone)]
+pub struct ModeResult {
+    pub name: String,
+    /// Coverage at each k.
+    pub coverage: Vec<Coverage>,
+    /// What it missed at the largest k.
+    pub misses: Misses,
+    /// Average wall time of one search at the largest k, in milliseconds
+    /// (the variant as a whole; per-group rows repeat it).
+    pub ms_per_query: f64,
 }
 
 /// What one variant missed at the largest k: (question, missing turn ids).
@@ -315,21 +348,30 @@ pub struct EvalReport {
     pub edges: usize,
     /// The fact graph's shape after ingest.
     pub shape: crate::domain::ports::GraphShape,
+    /// The speakers' names (before the colon of each turn), lowercase: a
+    /// fact linked only to its speaker is linked to nothing specific.
+    pub speakers: BTreeSet<String>,
     /// Average characters of extractor input (user message) per call.
     pub input_chars_per_extraction: f64,
     /// Average questions per fact.
     pub questions_per_fact: f64,
     /// Distinct questions written for three or more facts (too generic).
     pub shared_questions: usize,
-    /// Per variant: its name, coverage at each k, misses at the largest k.
-    pub modes: Vec<(String, Vec<Coverage>, Misses)>,
+    /// Per variant (and per variant and question group).
+    pub modes: Vec<ModeResult>,
 }
 
 const TENANT: &str = "eval";
 
-/// One question's run: its group, text, labelled turns and the turns of its
-/// hits, best first.
-type QuestionResult = (Option<String>, String, Vec<String>, Vec<Option<String>>);
+/// One question's run.
+struct QuestionResult {
+    group: Option<String>,
+    question: String,
+    /// Its labelled turns.
+    wanted: Vec<String>,
+    /// Each hit's source turn (if known) and fact length, best first.
+    hits: Vec<(Option<String>, usize)>,
+}
 
 /// Coverage at each of `ks` over `results` (group, question, wanted turns,
 /// hit turns best first), and what was missed at `k_max`.
@@ -348,12 +390,24 @@ fn score<'a>(
             questions: 0,
             multi_complete: 0,
             multi_questions: 0,
+            single_complete: 0,
+            single_questions: 0,
+            distinct_turns: 0,
+            context_chars: 0,
         })
         .collect();
     let mut misses = Vec::new();
-    for (_, q, wanted, hit_turns) in results {
+    for r in results {
+        let wanted = &r.wanted;
         for cv in cov.iter_mut() {
-            let top: BTreeSet<&String> = hit_turns.iter().take(cv.k).flatten().collect();
+            let top: BTreeSet<&String> = r
+                .hits
+                .iter()
+                .take(cv.k)
+                .filter_map(|h| h.0.as_ref())
+                .collect();
+            cv.distinct_turns += top.len();
+            cv.context_chars += r.hits.iter().take(cv.k).map(|h| h.1).sum::<usize>();
             let found = wanted.iter().filter(|w| top.contains(w)).count();
             cv.evidence_found += found;
             cv.evidence_total += wanted.len();
@@ -363,10 +417,13 @@ fn score<'a>(
             if wanted.len() > 1 {
                 cv.multi_questions += 1;
                 cv.multi_complete += usize::from(complete);
+            } else {
+                cv.single_questions += 1;
+                cv.single_complete += usize::from(complete);
             }
             if cv.k == k_max && !complete {
                 misses.push((
-                    q.clone(),
+                    r.question.clone(),
                     wanted
                         .iter()
                         .filter(|w| !top.contains(w))
@@ -388,8 +445,21 @@ pub async fn run_eval(
     chat: Option<Arc<dyn ChatModel>>,
     cfg: &EvalConfig,
 ) -> Result<EvalReport> {
-    let conn = crate::infrastructure::database::init_db(None as Option<&String>)?;
+    let conn = crate::infrastructure::database::init_db(cfg.store.as_ref())?;
     crate::infrastructure::schema::init_schema(&conn, dim)?;
+    // Episode ids already stored (a kept store), in ingest order.
+    let stored_episodes: Vec<i64> = {
+        let mut stmt = conn.prepare("SELECT id FROM episodes WHERE tenant_id = ?1 ORDER BY id")?;
+        stmt.query_map([TENANT], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?
+    };
+    let set_turns: usize = set.conversations.iter().map(|c| c.turns.len()).sum();
+    anyhow::ensure!(
+        stored_episodes.is_empty() || stored_episodes.len() == set_turns,
+        "the kept store holds {} turns, the set {set_turns}: use a new store file",
+        stored_episodes.len()
+    );
+    let reuse = !stored_episodes.is_empty();
     let repo: Arc<dyn MemoryRepository> = Arc::new(
         crate::infrastructure::repository::SqliteMemoryRepository::new(conn)
             .with_ranking(cfg.ranking.clone()),
@@ -419,9 +489,17 @@ pub async fn run_eval(
     let mut turn_of: HashMap<i64, String> = HashMap::new();
     let mut turn_order: Vec<String> = Vec::new();
     let mut turns = 0;
+    let mut reused = stored_episodes.into_iter();
     for c in &set.conversations {
         let session = SessionId(c.id.clone());
         for t in &c.turns {
+            if reuse {
+                let id = reused.next().expect("counted above");
+                turn_of.insert(id, format!("{}/{}", c.id, t.id));
+                turn_order.push(format!("{}/{}", c.id, t.id));
+                turns += 1;
+                continue;
+            }
             let mut ep = Episode {
                 id: None,
                 tenant_id: tenant.clone(),
@@ -477,43 +555,78 @@ pub async fn run_eval(
 
     let k_max = cfg.ks.iter().copied().max().unwrap_or(10);
     let mut modes = Vec::new();
+    // Question embeddings, once (not part of a variant's search time).
+    let mut question_embeddings = HashMap::new();
+    for c in &set.conversations {
+        for q in &c.questions {
+            if !question_embeddings.contains_key(&q.q) {
+                question_embeddings.insert(q.q.clone(), embedder.inner.embed_text(&q.q).await?);
+            }
+        }
+    }
     for (name, opts) in &cfg.modes {
         // Each question's labelled turns and the turns of its hits.
         let mut results: Vec<QuestionResult> = Vec::new();
+        let mut searched = std::time::Duration::ZERO;
         for c in &set.conversations {
             for q in &c.questions {
-                let emb = embedder.inner.embed_text(&q.q).await?;
+                let emb = &question_embeddings[&q.q];
+                let started = std::time::Instant::now();
                 let hits = repo.query_facts(
                     &q.q,
-                    &emb,
+                    emb,
                     &tenant,
                     &TimeFilter::default(),
                     &[REALITY_CCL.to_string()],
                     k_max,
                     opts,
                 )?;
-                let hit_turns = hits
+                searched += started.elapsed();
+                let hits = hits
                     .iter()
-                    .map(|h| fact_turn.get(&h.fact).cloned())
+                    .map(|h| (fact_turn.get(&h.fact).cloned(), h.fact.chars().count()))
                     .collect();
                 let wanted = q.evidence.iter().map(|e| format!("{}/{e}", c.id)).collect();
-                results.push((q.group.clone(), q.q.clone(), wanted, hit_turns));
+                results.push(QuestionResult {
+                    group: q.group.clone(),
+                    question: q.q.clone(),
+                    wanted,
+                    hits,
+                });
             }
         }
-        let (cov, misses) = score(&cfg.ks, k_max, results.iter());
-        modes.push((name.clone(), cov, misses));
-        let groups: BTreeSet<&String> = results.iter().filter_map(|r| r.0.as_ref()).collect();
+        let ms_per_query = searched.as_secs_f64() * 1000.0 / results.len().max(1) as f64;
+        let (coverage, misses) = score(&cfg.ks, k_max, results.iter());
+        modes.push(ModeResult {
+            name: name.clone(),
+            coverage,
+            misses,
+            ms_per_query,
+        });
+        let groups: BTreeSet<&String> = results.iter().filter_map(|r| r.group.as_ref()).collect();
         for g in groups {
-            let (cov, misses) = score(
+            let (coverage, misses) = score(
                 &cfg.ks,
                 k_max,
-                results.iter().filter(|r| r.0.as_ref() == Some(g)),
+                results.iter().filter(|r| r.group.as_ref() == Some(g)),
             );
-            modes.push((format!("{name} — {g} only"), cov, misses));
+            modes.push(ModeResult {
+                name: format!("{name} — {g} only"),
+                coverage,
+                misses,
+                ms_per_query,
+            });
         }
     }
 
+    let speakers = set
+        .conversations
+        .iter()
+        .flat_map(|c| &c.turns)
+        .filter_map(|t| t.text.split_once(':').map(|(s, _)| s.trim().to_lowercase()))
+        .collect();
     Ok(EvalReport {
+        speakers,
         turns,
         facts: sources.len(),
         turns_without_facts: turns - turns_with_facts.len(),
@@ -599,24 +712,63 @@ impl EvalReport {
             self.input_chars_per_extraction,
             self.input_chars_per_extraction / 4.0
         ));
-        for (name, cov, misses) in &self.modes {
-            out.push_str(&format!("\n{name}\n"));
-            out.push_str("   k  evidence turns      all evidence    multi-turn all\n");
-            for c in cov {
+        let per = &self.shape.facts_per_entity;
+        let bucket = |lo: usize, hi: usize| per.iter().filter(|c| (lo..=hi).contains(*c)).count();
+        let only_speaker = self
+            .shape
+            .fact_entities
+            .iter()
+            .filter(|names| {
+                !names.is_empty()
+                    && names
+                        .iter()
+                        .all(|n| self.speakers.contains(&n.to_lowercase()))
+            })
+            .count();
+        let unlinked = self
+            .shape
+            .fact_entities
+            .iter()
+            .filter(|n| n.is_empty())
+            .count();
+        out.push_str(&format!(
+            "Facts per entity node: {} with 1, {} with 2-20, {} with 21-59, {} with 60+ (largest \
+             {}); facts linked to no entity (a period at most) {}, only to speakers {} (of {})\n",
+            bucket(1, 1),
+            bucket(2, 20),
+            bucket(21, 59),
+            bucket(60, usize::MAX),
+            per.first().copied().unwrap_or(0),
+            unlinked,
+            only_speaker,
+            self.shape.fact_entities.len()
+        ));
+        for m in &self.modes {
+            out.push_str(&format!("\n{} ({:.2} ms/search)\n", m.name, m.ms_per_query));
+            out.push_str(
+                "   k  evidence turns      all evidence  single-turn all  multi-turn all  \
+                 distinct turns  context chars\n",
+            );
+            for c in &m.coverage {
                 out.push_str(&format!(
-                    "{:>4}  {:>3}/{:<3} {:>5.1}%   {:>3}/{:<3}         {:>3}/{:<3}\n",
+                    "{:>4}  {:>3}/{:<3} {:>5.1}%   {:>3}/{:<3}       {:>3}/{:<3}         \
+                     {:>3}/{:<3}         {:>6.1}       {:>7.0}\n",
                     c.k,
                     c.evidence_found,
                     c.evidence_total,
                     100.0 * c.evidence_rate(),
                     c.complete,
                     c.questions,
+                    c.single_complete,
+                    c.single_questions,
                     c.multi_complete,
-                    c.multi_questions
+                    c.multi_questions,
+                    c.avg_distinct_turns(),
+                    c.avg_context_chars()
                 ));
             }
             if verbose {
-                for (q, missing) in misses {
+                for (q, missing) in &m.misses {
                     out.push_str(&format!("  missed {missing:?}: {q}\n"));
                 }
             }
@@ -640,6 +792,7 @@ mod tests {
             thresholds,
             learning: Learning::default(),
             modes,
+            store: None,
         };
         run_eval(&set, Arc::new(HashEmbedder { dim: 256 }), 256, None, &cfg)
             .await
@@ -652,11 +805,45 @@ mod tests {
         assert!(report.facts > 50, "{}", report.render(true));
         // One extraction per turn, plus the one description of a new layer.
         assert!(report.extraction_calls <= report.turns + 1);
-        let (_, cov, _) = &report.modes[0];
-        let at10 = cov.iter().find(|c| c.k == 10).unwrap();
+        let at10 = report.modes[0].coverage.iter().find(|c| c.k == 10).unwrap();
         assert!(at10.evidence_total > 40);
         // A floor, not a target: a change that loses retrieval fails here.
         assert!(at10.evidence_rate() > 0.6, "{}", report.render(true));
+    }
+
+    /// The default cap of one fact per turn (0.9) spreads the top 10 over
+    /// more turns and loses no evidence there, on the labelled set.
+    #[tokio::test]
+    async fn the_turn_cap_spreads_results_over_turns() {
+        use crate::domain::selection::Selection;
+        let report = run_set(vec![
+            (
+                "off".into(),
+                RecallOptions {
+                    selection: Some(Selection::off()),
+                    ..Default::default()
+                },
+            ),
+            ("default".into(), RecallOptions::default()),
+        ])
+        .await;
+        let at10 = |name: &str| {
+            report
+                .modes
+                .iter()
+                .find(|m| m.name == name)
+                .unwrap()
+                .coverage
+                .iter()
+                .find(|c| c.k == 10)
+                .unwrap()
+                .clone()
+        };
+        let (off, on) = (at10("off"), at10("default"));
+        assert!(on.complete >= off.complete, "{}", report.render(true));
+        assert!(on.evidence_found >= off.evidence_found);
+        assert!(on.avg_distinct_turns() > off.avg_distinct_turns());
+        assert!(on.single_complete >= off.single_complete);
     }
 
     #[test]

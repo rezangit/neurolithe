@@ -573,7 +573,45 @@ pub(super) fn graph_shape(conn: &Connection, tenant_id: &TenantId) -> Result<Gra
     let count = |sql: &str| -> Result<usize> {
         Ok(conn.query_row(sql, params![t], |r| r.get::<_, i64>(0))? as usize)
     };
+    let mut per_entity = conn.prepare(
+        "SELECT COUNT(DISTINCT e.source_id) FROM nodes n JOIN edges e ON e.target_id = n.id
+         JOIN nodes f ON f.id = e.source_id
+         WHERE n.tenant_id = ?1 AND json_valid(n.payload)
+           AND json_extract(n.payload, '$.kind') = 'entity'
+           AND IFNULL(json_extract(f.payload, '$.kind'), '') = ''
+         GROUP BY n.id ORDER BY 1 DESC",
+    )?;
+    let facts_per_entity = per_entity
+        .query_map(params![t], |r| r.get::<_, i64>(0).map(|c| c as usize))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut fact_links = conn.prepare(
+        "SELECT f.id, (CASE WHEN json_valid(n.payload) AND json_extract(n.payload, '$.kind') = 'entity'
+                       THEN json_extract(n.payload, '$.fact') END)
+         FROM nodes f LEFT JOIN edges e ON e.source_id = f.id LEFT JOIN nodes n ON n.id = e.target_id
+         WHERE f.tenant_id = ?1 AND f.status = 'active' AND json_valid(f.payload)
+           AND json_extract(f.payload, '$.kind') IS NULL
+           AND json_extract(f.payload, '$.dataId') IS NULL
+         ORDER BY f.id",
+    )?;
+    let mut fact_entities: Vec<Vec<String>> = Vec::new();
+    let mut last: Option<i64> = None;
+    for row in fact_links.query_map(params![t], |r| {
+        Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?))
+    })? {
+        let (id, name) = row?;
+        if last != Some(id) {
+            fact_entities.push(Vec::new());
+            last = Some(id);
+        }
+        if let (Some(name), Some(names)) = (name, fact_entities.last_mut())
+            && !names.contains(&name)
+        {
+            names.push(name);
+        }
+    }
     Ok(GraphShape {
+        facts_per_entity,
+        fact_entities,
         entity_nodes: count(
             "SELECT COUNT(*) FROM nodes WHERE tenant_id = ?1 AND json_valid(payload)
                AND json_extract(payload, '$.kind') = 'entity'",

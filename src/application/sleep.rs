@@ -90,7 +90,7 @@ impl SleepWorker {
                 working_half_life_days,
             ),
             conflict_resolver,
-            questions: true,
+            questions: crate::domain::tuning::Learning::default().questions,
             known_entities: crate::domain::tuning::DEFAULT_KNOWN_ENTITIES,
         }
     }

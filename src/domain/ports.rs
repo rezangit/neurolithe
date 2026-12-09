@@ -40,6 +40,11 @@ pub struct GraphShape {
     pub relation_names: usize,
     /// Entity → wider-group edges.
     pub group_edges: usize,
+    /// For each entity node, how many facts link to it, largest first.
+    pub facts_per_entity: Vec<usize>,
+    /// Each fact's linked entity names (facts only, not documents), in
+    /// fact id order: what the fact can be reached through.
+    pub fact_entities: Vec<Vec<String>>,
 }
 
 pub trait MemoryRepository {
