@@ -121,11 +121,19 @@ pub struct Leaf {
 /// `/`-separated and relative to the root (e.g. `"work/projects"`); missing
 /// intermediate branches are created with an empty description. The inbox is
 /// always created and need not be listed.
+///
+/// `examples` are kinds of document the branch holds ("lab test results",
+/// "prescription from a pharmacy"). Placement matches a document against
+/// the mean of the embeddings of `name: description` and of each example
+/// (see [`SpineSeed::identity`]), which places documents far better than
+/// the short label alone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpineSeed {
     pub path: String,
     #[serde(default)]
     pub description: String,
+    #[serde(default)]
+    pub examples: Vec<String>,
 }
 
 impl SpineSeed {
@@ -133,7 +141,44 @@ impl SpineSeed {
         Self {
             path: path.to_string(),
             description: description.to_string(),
+            examples: Vec::new(),
         }
+    }
+
+    /// With these example kinds of document.
+    pub fn with_examples(mut self, examples: &[&str]) -> Self {
+        self.examples = examples.iter().map(|e| e.to_string()).collect();
+        self
+    }
+
+    /// The branch's own name (the path's last segment).
+    pub fn name(&self) -> &str {
+        self.segments().last().copied().unwrap_or("")
+    }
+
+    /// The label text embedded for the branch: `name: description`, or the
+    /// name alone (what 0.9 and earlier embedded).
+    pub fn label_text(&self) -> String {
+        concept_label(self.name(), &self.description)
+    }
+
+    /// Every text the branch's match vector is the mean of: the label, then
+    /// each non-empty example.
+    pub fn identity_texts(&self) -> Vec<String> {
+        let mut texts = vec![self.label_text()];
+        texts.extend(
+            self.examples
+                .iter()
+                .map(|e| e.trim().to_string())
+                .filter(|e| !e.is_empty()),
+        );
+        texts
+    }
+
+    /// The identity recorded beside the branch's vector: its texts, one per
+    /// line. A change re-embeds the branch.
+    pub fn identity(&self) -> String {
+        self.identity_texts().join("\n")
     }
 
     /// The path's branch names, ignoring empty segments and surrounding space.
@@ -143,6 +188,15 @@ impl SpineSeed {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .collect()
+    }
+}
+
+/// The label text of a concept: `name: description`, or the name alone.
+pub fn concept_label(name: &str, description: &str) -> String {
+    if description.trim().is_empty() {
+        name.to_string()
+    } else {
+        format!("{name}: {description}")
     }
 }
 
@@ -249,6 +303,26 @@ pub trait LtmRepository {
     /// spine is a live set of match targets (fixes the "everything falls to the
     /// inbox" bug: an un-embedded spine can never match).
     fn concepts_missing_embedding(&self) -> Result<Vec<TreeNode>>;
+
+    /// The concept at `path` (branch names from the root, as seeded), if any.
+    fn spine_node(&self, path: &[&str]) -> Result<Option<i64>>;
+
+    /// The identity a concept's vector was last embedded from (see
+    /// [`SpineSeed::identity`]); `None` when unrecorded.
+    fn concept_identity(&self, node_id: i64) -> Result<Option<String>>;
+
+    /// Store a concept's match vector together with the identity it was
+    /// embedded from, in one transaction.
+    fn set_concept_vector(&self, node_id: i64, embedding: &[f32], identity: &str) -> Result<()>;
+
+    /// Forget every recorded concept identity, so the next sync re-embeds
+    /// each seeded concept (after re-embedding with another model).
+    fn clear_concept_identities(&self) -> Result<()>;
+
+    /// Every document leaf with exactly one parent: `(leaf id, parent id,
+    /// stored embedding)`, for re-filing. A leaf under several parents
+    /// (filed by hand into more than one branch) is left out.
+    fn single_parent_leaves(&self) -> Result<Vec<(i64, i64, Vec<f32>)>>;
 
     /// Up to `sample` document leaves with their **stored** embedding:
     /// `(leaf node id, leaf title, embedding)`. The `inspect` placement view

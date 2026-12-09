@@ -84,8 +84,9 @@ async fn embed_spine_now(
     ltm: &Arc<dyn LtmRepository>,
     embedder: &Arc<dyn Embedder>,
     dim: usize,
+    seeds: &[crate::domain::ltm::SpineSeed],
 ) {
-    match crate::application::ltm_placement::embed_spine_concepts(ltm, embedder, dim).await {
+    match crate::application::ltm_placement::sync_concept_vectors(ltm, embedder, dim, seeds).await {
         Ok(0) => {}
         Ok(n) => tracing::info!("embedded {n} spine concept(s) in workspace {name:?}"),
         Err(e) => {
@@ -188,7 +189,14 @@ impl SqliteWorkspaceHost {
     pub async fn embed_spine(&self, name: &str, repos: &WorkspaceRepos) {
         match self.identity().await {
             Ok(identity) => {
-                embed_spine_now(name, &repos.ltm, &self.models.embedder, identity.dim).await
+                embed_spine_now(
+                    name,
+                    &repos.ltm,
+                    &self.models.embedder,
+                    identity.dim,
+                    &self.config.ltm.spine_or_default(),
+                )
+                .await
             }
             Err(e) => tracing::warn!("spine embedding skipped: {e:#}"),
         }
@@ -509,15 +517,17 @@ mod full {
         ltm: Arc<dyn LtmRepository>,
         embedder: Arc<dyn Embedder>,
         dim: usize,
+        seeds: Vec<crate::domain::ltm::SpineSeed>,
     }
 
     #[async_trait(?Send)]
     impl SpineEmbedder for DaemonSpineEmbedder {
         async fn embed_spine(&self) -> Result<()> {
-            let n = crate::application::ltm_placement::embed_spine_concepts(
+            let n = crate::application::ltm_placement::sync_concept_vectors(
                 &self.ltm,
                 &self.embedder,
                 self.dim,
+                &self.seeds,
             )
             .await?;
             if n > 0 {
@@ -617,6 +627,7 @@ mod full {
                 ltm: ltm_repo.clone(),
                 embedder: embedder.clone(),
                 dim,
+                seeds: config.ltm.spine_or_default(),
             })
         } else {
             Arc::new(NoopSpineEmbedder)

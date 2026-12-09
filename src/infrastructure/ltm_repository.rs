@@ -59,6 +59,16 @@ impl SqliteLtmRepository {
             .optional()?)
     }
 
+    /// The store's `meta` table (present in every prepared store; created
+    /// here for a store made by `init_ltm_schema` alone, as in tests).
+    fn ensure_meta(&self) -> Result<()> {
+        self.conn.execute(
+            "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+            [],
+        )?;
+        Ok(())
+    }
+
     /// The concept (non-leaf) child of `parent_id` named `name`, if any.
     fn child_by_name(&self, parent_id: i64, name: &str) -> Result<Option<i64>> {
         Ok(self
@@ -146,6 +156,22 @@ impl SqliteLtmRepository {
     }
 }
 
+fn table_exists(conn: &rusqlite::Connection, name: &str) -> Result<bool> {
+    Ok(conn
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            params![name],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
+}
+
+/// The `meta` key recording the identity a concept's vector came from.
+fn concept_identity_key(node_id: i64) -> String {
+    format!("concept_identity:{node_id}")
+}
+
 impl LtmRepository for SqliteLtmRepository {
     /// Seeds `root`, the inbox, and each configured branch by *path*, creating
     /// only what is missing. Branch summaries are the curated definition of the
@@ -211,6 +237,9 @@ impl LtmRepository for SqliteLtmRepository {
         tx.execute("DELETE FROM leaves", [])?;
         tx.execute("DELETE FROM doc_bodies", [])?;
         tx.execute("DELETE FROM tree_nodes", [])?;
+        if table_exists(&tx, "meta")? {
+            tx.execute("DELETE FROM meta WHERE key LIKE 'concept_identity:%'", [])?;
+        }
         tx.commit()?;
         Ok(())
     }
@@ -558,6 +587,77 @@ impl LtmRepository for SqliteLtmRepository {
         for row in rows {
             let (id, title, blob) = row?;
             out.push((id, title, from_blob(&blob)?));
+        }
+        Ok(out)
+    }
+
+    fn spine_node(&self, path: &[&str]) -> Result<Option<i64>> {
+        let Some(mut node) = self.find_node_by_name("root")? else {
+            return Ok(None);
+        };
+        for name in path {
+            match self.child_by_name(node, name)? {
+                Some(id) => node = id,
+                None => return Ok(None),
+            }
+        }
+        Ok(Some(node))
+    }
+
+    fn concept_identity(&self, node_id: i64) -> Result<Option<String>> {
+        self.ensure_meta()?;
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT value FROM meta WHERE key = ?1",
+                params![concept_identity_key(node_id)],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()?)
+    }
+
+    fn set_concept_vector(&self, node_id: i64, embedding: &[f32], identity: &str) -> Result<()> {
+        self.ensure_meta()?;
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM vec_ltm WHERE node_id = ?1", params![node_id])?;
+        tx.execute(
+            "INSERT INTO vec_ltm(node_id, embedding) VALUES (?1, ?2)",
+            params![node_id, as_blob(embedding)],
+        )?;
+        tx.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
+            params![concept_identity_key(node_id), identity],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn clear_concept_identities(&self) -> Result<()> {
+        self.ensure_meta()?;
+        self.conn
+            .execute("DELETE FROM meta WHERE key LIKE 'concept_identity:%'", [])?;
+        Ok(())
+    }
+
+    fn single_parent_leaves(&self) -> Result<Vec<(i64, i64, Vec<f32>)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT vl.node_id, MIN(e.parent_id), vl.embedding
+             FROM vec_leaves vl JOIN tree_edges e ON e.child_id = vl.node_id
+             GROUP BY vl.node_id
+             HAVING COUNT(*) = 1
+             ORDER BY vl.node_id",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, Vec<u8>>(2)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (leaf, parent, blob) = row?;
+            out.push((leaf, parent, from_blob(&blob)?));
         }
         Ok(out)
     }

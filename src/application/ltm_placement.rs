@@ -20,6 +20,63 @@ use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
+/// A concept's match vector: the normalized mean of the embeddings of
+/// `texts` (its label and its examples, see
+/// [`crate::domain::ltm::SpineSeed::identity_texts`]). One text gives that
+/// text's embedding, normalized.
+pub async fn concept_vector(
+    embedder: &dyn Embedder,
+    texts: &[String],
+    expected_dim: usize,
+) -> Result<Vec<f32>> {
+    let mut sum = vec![0.0f64; expected_dim];
+    for text in texts {
+        let v = embedder.embed_text(text).await?;
+        check_dim(
+            &v,
+            expected_dim,
+            &format!("embedder (concept text '{text}')"),
+        )?;
+        sum.iter_mut().zip(&v).for_each(|(s, x)| *s += *x as f64);
+    }
+    let norm = sum.iter().map(|x| x * x).sum::<f64>().sqrt();
+    anyhow::ensure!(norm > 0.0, "concept texts embedded to a zero vector");
+    Ok(sum.iter().map(|x| (x / norm) as f32).collect())
+}
+
+/// Bring the configured spine's match vectors up to date, then embed any
+/// other concept still without one ([`embed_spine_concepts`]).
+///
+/// A seeded concept is (re-)embedded when the identity recorded beside its
+/// vector (its label and examples) differs from the configured one, or it
+/// has no vector: so editing a branch's description or examples in config
+/// takes effect at the next start. A store from 0.9 or earlier has no
+/// recorded identities, so each seeded concept is embedded once (one
+/// embedding call per label and per example). Steady-state starts make no
+/// calls. Returns how many concepts were embedded.
+pub async fn sync_concept_vectors(
+    ltm: &Arc<dyn LtmRepository>,
+    embedder: &Arc<dyn Embedder>,
+    expected_dim: usize,
+    seeds: &[crate::domain::ltm::SpineSeed],
+) -> Result<usize> {
+    let mut embedded = 0;
+    for seed in seeds {
+        let Some(node) = ltm.spine_node(&seed.segments())? else {
+            continue;
+        };
+        let identity = seed.identity();
+        if ltm.concept_identity(node)?.as_deref() == Some(identity.as_str()) {
+            continue;
+        }
+        let vector =
+            concept_vector(embedder.as_ref(), &seed.identity_texts(), expected_dim).await?;
+        ltm.set_concept_vector(node, &vector, &identity)?;
+        embedded += 1;
+    }
+    Ok(embedded + embed_spine_concepts(ltm, embedder, expected_dim).await?)
+}
+
 /// Embed every concept node that lacks a placement vector, deriving the vector
 /// from the concept's curated identity (`name: summary`) — **not** its rolling
 /// summary, so filing targets stay stable as documents accumulate. Idempotent:
@@ -99,6 +156,20 @@ impl Candidates {
     pub fn margin(&self) -> Option<f64> {
         Some(self.runner_up.as_ref()?.distance - self.best.as_ref()?.distance)
     }
+}
+
+/// What [`LtmPlacement::refile`] did (or would do, in a dry run).
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct RefileReport {
+    /// Documents considered (those with exactly one parent).
+    pub documents: usize,
+    /// Documents that moved (or would move).
+    pub moved: usize,
+    /// Moves by (from branch, to branch).
+    pub moves: std::collections::BTreeMap<(String, String), usize>,
+    /// Each move: (document title, from branch, to branch, distance to the
+    /// new branch, or `None` when it goes to the inbox).
+    pub moved_documents: Vec<(String, String, String, Option<f64>)>,
 }
 
 /// What placement decides for a document.
@@ -263,6 +334,63 @@ impl LtmPlacement {
             parent_id,
             matched,
         })
+    }
+
+    /// Re-file every document under the concept placement would now choose,
+    /// from its **stored** embedding (no model call): after the spine's
+    /// descriptions or examples change, documents filed under the old
+    /// vectors move to their best branch, or to the inbox when none is
+    /// close enough. A document filed under several parents is left alone.
+    /// With `dry_run` nothing is written. Summaries of every branch that
+    /// lost or gained a document are rolled up again.
+    pub fn refile(&self, dry_run: bool) -> Result<RefileReport> {
+        let inbox_id = self
+            .repo
+            .get_inbox()?
+            .and_then(|n| n.id)
+            .ok_or_else(|| anyhow!("no inbox node — spine not seeded"))?;
+        let mut report = RefileReport::default();
+        let mut touched = std::collections::HashSet::new();
+        for (leaf, parent, embedding) in self.repo.single_parent_leaves()? {
+            report.documents += 1;
+            let candidates = self.candidates(&embedding)?;
+            let filed = match (self.decide(&candidates), &candidates.best) {
+                (PlacementDecision::File, Some(best)) => Some((best.id, best.distance)),
+                _ => None,
+            };
+            let target = filed.map(|(id, _)| id).unwrap_or(inbox_id);
+            if target == parent {
+                continue;
+            }
+            let from = self.node_name(parent)?;
+            let to = self.node_name(target)?;
+            report.moved_documents.push((
+                self.node_name(leaf)?,
+                from.clone(),
+                to.clone(),
+                filed.map(|(_, d)| d),
+            ));
+            *report.moves.entry((from, to)).or_default() += 1;
+            report.moved += 1;
+            if !dry_run {
+                self.repo.add_edge(&TreeEdge::new(target, leaf))?;
+                self.repo.remove_edge(parent, leaf)?;
+                touched.insert(parent);
+                touched.insert(target);
+            }
+        }
+        for node in touched {
+            self.roll_up_from(node)?;
+        }
+        Ok(report)
+    }
+
+    fn node_name(&self, id: i64) -> Result<String> {
+        Ok(self
+            .repo
+            .get_node(id)?
+            .map(|n| n.name)
+            .unwrap_or_else(|| format!("#{id}")))
     }
 
     /// Inbox gardener: re-file inbox documents that now match a concept, using
@@ -774,6 +902,31 @@ mod tests {
     }
 
     impl LtmRepository for CrashAfterDelete {
+        fn spine_node(&self, path: &[&str]) -> Result<Option<i64>> {
+            self.alive()?;
+            self.inner.spine_node(path)
+        }
+        fn concept_identity(&self, node_id: i64) -> Result<Option<String>> {
+            self.alive()?;
+            self.inner.concept_identity(node_id)
+        }
+        fn set_concept_vector(
+            &self,
+            node_id: i64,
+            embedding: &[f32],
+            identity: &str,
+        ) -> Result<()> {
+            self.alive()?;
+            self.inner.set_concept_vector(node_id, embedding, identity)
+        }
+        fn clear_concept_identities(&self) -> Result<()> {
+            self.alive()?;
+            self.inner.clear_concept_identities()
+        }
+        fn single_parent_leaves(&self) -> Result<Vec<(i64, i64, Vec<f32>)>> {
+            self.alive()?;
+            self.inner.single_parent_leaves()
+        }
         fn create_node(&self, node: &TreeNode, embedding: Option<&[f32]>) -> Result<i64> {
             self.alive()?;
             self.inner.create_node(node, embedding)
@@ -1175,5 +1328,205 @@ mod tests {
         let p = LtmPlacement::from_thresholds(fixture().repo as Arc<dyn LtmRepository>, &t);
         assert_eq!(p.max_distance, 0.5);
         assert_eq!(p.min_margin, 0.07);
+    }
+
+    /// A word-bucket embedder for the concept-vector tests: medical words
+    /// on axis 0, housing words on axis 1, anything else on axis 3 (weakly).
+    /// Counts its calls.
+    struct BucketEmbedder {
+        calls: std::sync::atomic::AtomicUsize,
+    }
+
+    impl BucketEmbedder {
+        fn new() -> Arc<Self> {
+            Arc::new(Self {
+                calls: std::sync::atomic::AtomicUsize::new(0),
+            })
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Embedder for BucketEmbedder {
+        async fn embed_text(&self, text: &str) -> Result<Vec<f32>> {
+            self.calls
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let mut v = [0.0f32; DIM];
+            for word in text.to_lowercase().split(|c: char| !c.is_alphanumeric()) {
+                match word {
+                    "health" | "medical" | "lab" | "results" | "pharmacy" | "clinic" => v[0] += 1.0,
+                    "home" | "residence" | "rent" | "electricity" | "repair" => v[1] += 1.0,
+                    "" => {}
+                    _ => v[3] += 0.2,
+                }
+            }
+            let n = v.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-6);
+            Ok(v.iter().map(|x| x / n).collect())
+        }
+    }
+
+    fn spine_repo(seeds: &[crate::domain::ltm::SpineSeed]) -> Arc<SqliteLtmRepository> {
+        let conn = init_db(None as Option<&String>).unwrap();
+        init_ltm_schema(&conn, DIM).unwrap();
+        let repo = Arc::new(SqliteLtmRepository::new(conn));
+        repo.seed_spine_from(seeds).unwrap();
+        repo
+    }
+
+    fn seeds(health_examples: &[&str]) -> Vec<crate::domain::ltm::SpineSeed> {
+        use crate::domain::ltm::SpineSeed;
+        vec![
+            SpineSeed::new("health", "Medical things.").with_examples(health_examples),
+            SpineSeed::new("home", "Residence.").with_examples(&["rent", "electricity"]),
+        ]
+    }
+
+    /// A concept's vector is the normalized mean of its label's and its
+    /// examples' embeddings.
+    #[tokio::test]
+    async fn concept_vector_is_the_normalized_mean() {
+        let e = BucketEmbedder::new();
+        let v = concept_vector(e.as_ref(), &["lab".into(), "rent".into()], DIM)
+            .await
+            .unwrap();
+        let half = (0.5f32).sqrt();
+        assert!(
+            (v[0] - half).abs() < 1e-5 && (v[1] - half).abs() < 1e-5,
+            "{v:?}"
+        );
+        assert_eq!(e.calls.load(std::sync::atomic::Ordering::Relaxed), 2);
+    }
+
+    /// Sync embeds each seeded branch once, records what it embedded, does
+    /// nothing on the next start, and re-embeds only a branch whose
+    /// examples changed.
+    #[tokio::test]
+    async fn sync_reembeds_only_changed_branches() {
+        let repo = spine_repo(&seeds(&["lab results", "pharmacy"]));
+        let ltm: Arc<dyn LtmRepository> = repo.clone();
+        let e = BucketEmbedder::new();
+        let embedder: Arc<dyn Embedder> = e.clone();
+
+        // health (3 texts) + home (3 texts) + root (no vector yet, its label).
+        assert_eq!(
+            sync_concept_vectors(&ltm, &embedder, DIM, &seeds(&["lab results", "pharmacy"]))
+                .await
+                .unwrap(),
+            3
+        );
+        assert_eq!(e.calls.load(std::sync::atomic::Ordering::Relaxed), 7);
+        let health = repo.spine_node(&["health"]).unwrap().unwrap();
+        assert_eq!(
+            repo.concept_identity(health).unwrap().as_deref(),
+            Some("health: Medical things.\nlab results\npharmacy")
+        );
+
+        // A steady-state start: no calls.
+        assert_eq!(
+            sync_concept_vectors(&ltm, &embedder, DIM, &seeds(&["lab results", "pharmacy"]))
+                .await
+                .unwrap(),
+            0
+        );
+        assert_eq!(e.calls.load(std::sync::atomic::Ordering::Relaxed), 7);
+
+        // Editing health's examples re-embeds health alone.
+        assert_eq!(
+            sync_concept_vectors(&ltm, &embedder, DIM, &seeds(&["clinic"]))
+                .await
+                .unwrap(),
+            1
+        );
+        assert_eq!(e.calls.load(std::sync::atomic::Ordering::Relaxed), 9);
+    }
+
+    /// A store from 0.9 (concept vectors from the label, no identity
+    /// recorded) gets each seeded branch embedded once from its configured
+    /// label and examples.
+    #[tokio::test]
+    async fn sync_upgrades_a_store_without_identities() {
+        let repo = spine_repo(&seeds(&["lab results"]));
+        let ltm: Arc<dyn LtmRepository> = repo.clone();
+        let embedder: Arc<dyn Embedder> = BucketEmbedder::new();
+        // What 0.9 did: name: summary, missing vectors only.
+        assert!(embed_spine_concepts(&ltm, &embedder, DIM).await.unwrap() > 0);
+        let health = repo.spine_node(&["health"]).unwrap().unwrap();
+        assert_eq!(repo.concept_identity(health).unwrap(), None);
+        assert_eq!(
+            sync_concept_vectors(&ltm, &embedder, DIM, &seeds(&["lab results"]))
+                .await
+                .unwrap(),
+            2
+        );
+        assert!(repo.concept_identity(health).unwrap().is_some());
+    }
+
+    /// Refile moves a document filed under the wrong branch to the one its
+    /// stored embedding now matches; a dry run only reports; a document
+    /// under two parents stays; the summaries follow.
+    #[tokio::test]
+    async fn refile_moves_misfiled_documents() {
+        let repo = spine_repo(&seeds(&["lab results", "pharmacy"]));
+        let ltm: Arc<dyn LtmRepository> = repo.clone();
+        let embedder: Arc<dyn Embedder> = BucketEmbedder::new();
+        sync_concept_vectors(&ltm, &embedder, DIM, &seeds(&["lab results", "pharmacy"]))
+            .await
+            .unwrap();
+        let (health, home) = (
+            repo.spine_node(&["health"]).unwrap().unwrap(),
+            repo.spine_node(&["home"]).unwrap().unwrap(),
+        );
+        let lab = embedder
+            .embed_text("lab results from the clinic")
+            .await
+            .unwrap();
+        let file = |name: &str, parent: i64| {
+            repo.create_leaf_node(
+                &TreeNode::new(name, name, TreeNodeKind::Leaf),
+                &lab,
+                &format!("doc_{name}"),
+                &provenance(),
+                parent,
+                None,
+            )
+            .unwrap()
+        };
+        let misfiled = file("blood test", home);
+        let twice = file("two homes", home);
+        repo.add_edge(&TreeEdge::new(health, twice)).unwrap();
+        let svc = LtmPlacement::new(
+            ltm.clone(),
+            crate::domain::thresholds::TEXT_EMBEDDING_004.placement_max_distance,
+        );
+
+        let dry = svc.refile(true).unwrap();
+        assert_eq!((dry.documents, dry.moved), (1, 1));
+        assert_eq!(dry.moves.get(&("home".into(), "health".into())), Some(&1));
+        assert_eq!(repo.get_parents(misfiled).unwrap()[0].id, Some(home));
+
+        let done = svc.refile(false).unwrap();
+        assert_eq!(done.moved, 1);
+        let parents: Vec<i64> = repo
+            .get_parents(misfiled)
+            .unwrap()
+            .into_iter()
+            .filter_map(|n| n.id)
+            .collect();
+        assert_eq!(parents, vec![health]);
+        assert_eq!(repo.get_parents(twice).unwrap().len(), 2);
+        let health_summary = repo.get_node(health).unwrap().unwrap().summary;
+        assert!(health_summary.contains("blood test"), "{health_summary}");
+        assert_eq!(svc.refile(false).unwrap().moved, 0, "idempotent");
+    }
+
+    /// A hard reset forgets the recorded identities with the tree.
+    #[test]
+    fn reset_forgets_concept_identities() {
+        let repo = spine_repo(&seeds(&[]));
+        let home = repo.spine_node(&["home"]).unwrap().unwrap();
+        repo.set_concept_vector(home, &[0.0, 1.0, 0.0, 0.0], "home")
+            .unwrap();
+        repo.reset_store().unwrap();
+        assert_eq!(repo.concept_identity(home).unwrap(), None);
+        assert_eq!(repo.spine_node(&["home"]).unwrap(), None);
     }
 }

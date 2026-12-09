@@ -4,6 +4,10 @@ Recommended features, captured from real-world MCP testing so they can be picked
 up later. Ordered roughly by value. None are blocking; search + placement work
 today.
 
+Since 0.9.0 the work follows this list; the LoCoMo benchmark is a
+regression check run once per release, not a target (see the 0.9.0 notes in
+`CHANGELOG.md`).
+
 ## 1. Reference resolver (memory → original document)
 
 Retrieval is **reference-returning**: `recall_ltm` / `query_memory` hand back a
@@ -16,19 +20,19 @@ the original bytes. Close the loop with a fetch surface so an agent can go
   that owns the originals. Bonus: have the `inspect` tool's `trace` view include a ready-made
   fetch URI.
 
-## 2. Sharper concept placement
+## 2. Sharper concept placement — ✅ done (0.10.0)
 
-Placement is best-match-or-inbox against concept vectors derived from short
-category labels. Two rough edges observed:
-
-- **Coarse concept vectors** — a few branches act as "magnets" and attract
-  loosely-related docs. Improve by embedding **richer concept descriptions**
-  (representative examples/keywords per branch), or by averaging the branch's
-  filed leaves into a centroid the concept vector tracks.
-- **Configurable threshold** — the placement distance cutoff is a tuned constant
-  (`DEFAULT_MAX_DISTANCE`, calibrated with the `inspect` tool's `placement` view). Promote
-  it to config (`[ltm] placement_max_distance`) so it can be retuned per corpus
-  without a recompile.
+- **Richer concept vectors** — done in 0.10: `[[ltm.spine]] examples`; a
+  branch is matched by the mean of its label's and its examples' embeddings.
+  Averaging the branch's filed documents into a centroid was measured and
+  rejected: it feeds on its own mistakes (one branch absorbed most documents
+  on the labelled set). `neurolithe refile` re-places filed documents;
+  `neurolithe eval-placement` scores placement on `eval/placement.json`.
+- **Configurable threshold** — done in 0.3 (`[ltm] placement_max_distance`,
+  plus `placement_min_margin`).
+- Left open: the cutoff depends on whether a branch has examples (about 1.00
+  with, 1.10 without, for `text-embedding-004`); a per-branch or
+  self-calibrating cutoff would remove that choice.
 
 ## 3. Smart tree growth (AI-grown concepts)
 
@@ -38,7 +42,7 @@ from clusters of inbox documents (reusing the conflict-resolver's
 assimilate/modify/create idea at the branch level). This is the real fix for the
 inbox tail and for concept coarseness.
 
-## 4. Document-subject graph links (cluster recall)
+## 4. Document-subject graph links (cluster recall) — partly done
 
 `query_memory` hits come back with empty `connections` because feeder-ingested
 document facts have no `about`/subject edges — those are only built on the
@@ -46,6 +50,10 @@ document facts have no `about`/subject edges — those are only built on the
 same entity) so **one hit surfaces the whole cluster** via 1-hop expansion. The
 LTM tree is the natural home once docs file under shared concepts; an STM
 subject-graph is the lighter alternative.
+
+Since 0.7, document facts link to their tags (as topics) and to their date
+(as a period), so documents sharing a tag are one hop apart. Still open:
+links to the people, places and things a document is about.
 
 ## 5. Title/heading-boosted ranking
 
@@ -58,3 +66,33 @@ canonical document outranks incidental mentions of the same terms.
 When an agent focuses a branch, optionally pre-load that branch's summaries into
 STM so fast recall covers the current topic (`hydrate(branch)`), with
 a smart policy for what to pull and when.
+
+## 7. Category-word questions
+
+A question names a category; the facts name instances. The store holds
+"Ana went kayaking in June", "Ana took a ceramics class" and "Ana joined a
+chess club"; the question is "What hobbies has Ana tried?". No fact contains
+"hobbies", so each ranks low and only some reach the top k. The 0.9
+labelled set shows the same with "sports". It is a general weakness, and
+it accounts for most multi-fact questions that still fail (their evidence
+ranks between 30 and 100).
+
+Directions, search staying free of model calls:
+
+- the graph already types each entity: a category word in the query plus a
+  named person could select that person's entities of the matching type
+  and return one fact from each;
+- or write a category (hypernym) label on the fact or entity at ingest, in
+  the existing extraction call, and index it.
+
+Placed after item 2 because it touches STM retrieval, which the benchmark
+baseline guards; it does not block the other items.
+
+## 8. Capture poor results from real use
+
+Real use is better evidence than the benchmark. When a caller gets a poor
+result (wrong, missing or stale fact), record the case — query, what came
+back, what was expected — in a form that can be added to
+`eval/retrieval.json` (or `eval/placement.json` for a misfiled document),
+so later work has a labelled set drawn from actual use. A small MCP tool
+(`report_result`) or a `neurolithe eval add` command would do.

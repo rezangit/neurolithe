@@ -1319,6 +1319,11 @@ documents = "docs.in"
 [[ltm.spine]]
 path = "work/projects"
 description = "Project work"
+
+[[ltm.spine]]
+path = "health"
+description = "Medical and dental."
+examples = ["lab test results", "prescription from a pharmacy"]
 "#,
         )
         .unwrap();
@@ -1338,10 +1343,11 @@ description = "Project work"
         );
         assert_eq!(
             cfg.ltm.spine_or_default(),
-            vec![crate::domain::ltm::SpineSeed::new(
-                "work/projects",
-                "Project work"
-            )]
+            vec![
+                crate::domain::ltm::SpineSeed::new("work/projects", "Project work"),
+                crate::domain::ltm::SpineSeed::new("health", "Medical and dental.")
+                    .with_examples(&["lab test results", "prescription from a pharmacy"]),
+            ]
         );
         assert!(cfg.stm.spine.is_empty());
     }

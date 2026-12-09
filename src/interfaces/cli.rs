@@ -117,6 +117,35 @@ pub enum Command {
         #[arg(long)]
         store: Option<PathBuf>,
     },
+    /// Re-file the selected workspace's documents under the branches
+    /// placement now picks (after changing the spine's descriptions or
+    /// examples), from their stored embeddings: no model calls. Brings the
+    /// branch vectors up to date first. Can run while the server is up.
+    Refile {
+        /// Only report what would move
+        #[arg(long)]
+        dry_run: bool,
+        /// Also list each document that moves (or would move)
+        #[arg(long)]
+        list: bool,
+    },
+    /// Score LTM placement on a labelled set of documents and spine
+    /// branches (see `eval/placement.json`)
+    EvalPlacement {
+        /// The labelled set (JSON)
+        file: PathBuf,
+        /// Offline hashed bag-of-words embeddings instead of the configured
+        /// embedder
+        #[arg(long)]
+        hash_embeddings: bool,
+        /// Keep embeddings in this file and reuse them (no embedding calls
+        /// for texts already in it)
+        #[arg(long)]
+        cache: Option<PathBuf>,
+        /// List each variant's misfiled documents
+        #[arg(long)]
+        verbose: bool,
+    },
     /// Print the MCP tool reference: Markdown (the docs page) or the
     /// `tools/list` JSON. Reads no config.
     Tools {
@@ -268,6 +297,38 @@ pub fn main_entry() -> Result<i32> {
                 store,
                 &mut std::io::stdout(),
             ))?;
+            Ok(0)
+        }
+        Some(Command::Refile { dry_run, list }) => {
+            let config = load_config(&opts)?;
+            run_local(refile_command(
+                &config,
+                dry_run,
+                list,
+                &mut std::io::stdout(),
+            ))?;
+            Ok(0)
+        }
+        Some(Command::EvalPlacement {
+            file,
+            hash_embeddings,
+            cache,
+            verbose,
+        }) => {
+            let config = load_config(&opts)?;
+            run_local(async move {
+                use crate::application::placement_eval::{EmbeddingCache, PlacementSet, run};
+                let set = PlacementSet::load(&file)?;
+                let embedder: std::sync::Arc<dyn crate::domain::ports::Embedder> =
+                    if hash_embeddings {
+                        std::sync::Arc::new(crate::application::eval::HashEmbedder { dim: 256 })
+                    } else {
+                        crate::daemon::build_models(&config).embedder.clone()
+                    };
+                let mut cache = EmbeddingCache::open(cache.as_deref())?;
+                print!("{}", run(&set, embedder, &mut cache, verbose).await?);
+                anyhow::Ok(())
+            })?;
             Ok(0)
         }
         Some(Command::Tools { markdown: _, json }) => {
@@ -627,6 +688,67 @@ pub async fn reembed_command(
     )?;
     for backup in &report.backups {
         writeln!(out, "Backup: {}", backup.display())?;
+    }
+    Ok(())
+}
+
+/// `neurolithe refile`: re-place the selected workspace's documents (see
+/// `LtmPlacement::refile`). Opens the workspace like a server does (shared
+/// lease), so it can run beside one.
+pub async fn refile_command(
+    config: &AppConfig,
+    dry_run: bool,
+    list: bool,
+    out: &mut dyn Write,
+) -> Result<()> {
+    use crate::application::ltm_placement::{LtmPlacement, sync_concept_vectors};
+    use crate::domain::ltm::LtmRepository;
+    let models = crate::daemon::build_models(config);
+    let identity = crate::daemon::resolve_identity(models.embedder.as_ref()).await?;
+    let dir = existing_workspace(config, &config.workspace)?;
+    let (stores, notes) = crate::infrastructure::database::open_workspace_stores(&dir, &identity)?;
+    for note in &notes {
+        writeln!(out, "{note}")?;
+    }
+    let ltm: std::sync::Arc<dyn LtmRepository> = std::sync::Arc::new(
+        crate::infrastructure::ltm_repository::SqliteLtmRepository::new(stores.ltm),
+    );
+    let seeds = config.ltm.spine_or_default();
+    ltm.seed_spine_from(&seeds)?;
+    let embedded = sync_concept_vectors(&ltm, &models.embedder, identity.dim, &seeds).await?;
+    if embedded > 0 {
+        writeln!(
+            out,
+            "Embedded {embedded} branch vector(s) from the configured spine."
+        )?;
+    }
+    let (thresholds, warning) = crate::domain::thresholds::Thresholds::resolve(
+        &identity.model,
+        config.threshold_overrides(),
+    )?;
+    if let Some(warning) = warning {
+        writeln!(out, "{warning}")?;
+    }
+    let report = LtmPlacement::from_thresholds(ltm, &thresholds).refile(dry_run)?;
+    drop(stores.lease);
+    writeln!(
+        out,
+        "{} {} of {} document(s) in workspace {:?} (placement cutoff {}){}",
+        if dry_run { "Would move" } else { "Moved" },
+        report.moved,
+        report.documents,
+        config.workspace,
+        thresholds.placement_max_distance.value,
+        if report.moved > 0 { ":" } else { "." }
+    )?;
+    for ((from, to), n) in &report.moves {
+        writeln!(out, "  {n:>4}  {from} -> {to}")?;
+    }
+    if list {
+        for (title, from, to, distance) in &report.moved_documents {
+            let distance = distance.map(|d| format!(" ({d:.3})")).unwrap_or_default();
+            writeln!(out, "  {from} -> {to}{distance}: {title}")?;
+        }
     }
     Ok(())
 }
