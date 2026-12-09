@@ -98,6 +98,10 @@ pub struct RecallOptions {
     /// Run the graph leg (facts linked to what the query is about): `None`
     /// = `[retrieval] graph_weight > 0`, `Some(false)` = off for this call.
     pub graph: Option<bool>,
+    /// Seed the graph leg also from this many top direct hits' entities:
+    /// `None` = `[retrieval] graph_seed_hits`. (Not exposed on MCP; `eval`
+    /// uses it to compare settings on one store.)
+    pub graph_seed_hits: Option<usize>,
 }
 
 /// Temporal filter for memory queries

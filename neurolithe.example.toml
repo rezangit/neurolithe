@@ -104,6 +104,8 @@ provider = "none"
 # extraction_context_turns = 4    # earlier turns of the session shown to the fact extractor (0–20)
 # merge_policy = "refine"         # "refine": a similar fact replaces the old one only if it says
 #                                 # everything the old one did; "replace": always (pre-0.5 behaviour)
+# fact_questions = true           # ask the extractor for the questions each fact answers
+# extraction_known_entities = 20  # stored entity names shown to the extractor so it reuses them (0–100)
 #
 # Legacy calibration for text-embedding-004 (768-dim, NeuroLithe <= 0.2),
 # measured on a real corpus. Applied automatically whenever that embedding

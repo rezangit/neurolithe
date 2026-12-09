@@ -566,9 +566,10 @@ pub(super) fn query_with_graph(
     }
     let w_graph = graph_weight(ranking, opts);
     if w_graph > 0.0 {
-        let hits = if ranking.graph_seed_hits > 0 {
+        let seed_hits = opts.graph_seed_hits.unwrap_or(ranking.graph_seed_hits);
+        let hits = if seed_hits > 0 {
             let mut first = p.clone();
-            first.limit = ranking.graph_seed_hits as i64;
+            first.limit = seed_hits as i64;
             let mut stmt = conn.prepare(&format!(
                 "{} SELECT node_id FROM fused",
                 fused_hits_sql(first.legs)

@@ -720,6 +720,23 @@ pub async fn eval_command(
                 "graph leg on".into(),
                 RecallOptions {
                     graph: Some(true),
+                    graph_seed_hits: Some(0),
+                    ..Default::default()
+                },
+            ),
+            (
+                "graph leg on, seeded from the top 3 hits".into(),
+                RecallOptions {
+                    graph: Some(true),
+                    graph_seed_hits: Some(3),
+                    ..Default::default()
+                },
+            ),
+            (
+                "graph leg on, seeded from the top 10 hits".into(),
+                RecallOptions {
+                    graph: Some(true),
+                    graph_seed_hits: Some(10),
                     ..Default::default()
                 },
             ),

@@ -1,5 +1,5 @@
 {
- "about": "NeuroLithe's labelled retrieval set. Three invented conversations, all ingested into one store, so each one's facts are distractors for the others. Each turn lists the facts a good extractor takes from it (fixture mode); each question lists the turns whose facts answer it. Used by `neurolithe eval` and by `cargo test` (application::eval).",
+ "about": "NeuroLithe's labelled retrieval set. Four invented conversations, all ingested into one store, so each one's facts are distractors for the others. Each turn lists the facts a good extractor takes from it (fixture mode); each question lists the turns whose facts answer it. Used by `neurolithe eval` and by `cargo test` (application::eval).",
  "conversations": [
   {
    "id": "ana-ben",
@@ -1720,6 +1720,380 @@
       "t9",
       "t11"
      ]
+    }
+   ]
+  },
+  {
+   "id": "mia-sam",
+   "turns": [
+    {
+     "id": "t1",
+     "date": "2026-06-01",
+     "text": "Sam: How's everything at home?"
+    },
+    {
+     "id": "t2",
+     "date": "2026-06-01",
+     "text": "Mia: Good! Last Saturday I took the twins to a pottery workshop at the arts centre, and they each glazed a mug.",
+     "facts": [
+      {
+       "fact": "Mia took her twins to a pottery workshop at the arts centre last Saturday.",
+       "when": "last Saturday",
+       "q": [
+        "What has Mia done with her kids?",
+        "Where did Mia take the twins?"
+       ],
+       "ents": [
+        [
+         "Mia",
+         "person",
+         "did"
+        ],
+        [
+         "Mia's twins",
+         "group",
+         "with"
+        ],
+        [
+         "pottery workshop",
+         "activity",
+         "attended"
+        ],
+        [
+         "arts centre",
+         "place",
+         "visited"
+        ]
+       ]
+      },
+      {
+       "fact": "Mia's twins each glazed a mug at the pottery workshop.",
+       "q": [
+        "What did Mia's twins make?"
+       ],
+       "ents": [
+        [
+         "Mia's twins",
+         "group",
+         "made"
+        ],
+        [
+         "pottery workshop",
+         "activity",
+         "attended"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t3",
+     "date": "2026-06-05",
+     "text": "Mia: This past weekend the children and I visited the science museum and watched the planetarium show.",
+     "facts": [
+      {
+       "fact": "Mia and her children visited the science museum and watched the planetarium show this past weekend.",
+       "when": "this past weekend",
+       "q": [
+        "What outings has Mia had with her children?",
+        "What did Mia see at the science museum?"
+       ],
+       "ents": [
+        [
+         "Mia",
+         "person",
+         "visited"
+        ],
+        [
+         "Mia's children",
+         "group",
+         "with"
+        ],
+        [
+         "science museum",
+         "place",
+         "visited"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t4",
+     "date": "2026-06-05",
+     "text": "Sam: Sounds fun."
+    },
+    {
+     "id": "t5",
+     "date": "2026-06-13",
+     "text": "Mia: My husband Tom and the kids built a treehouse in the backyard this past weekend.",
+     "facts": [
+      {
+       "fact": "Mia's husband Tom and the kids built a treehouse in the backyard this past weekend.",
+       "when": "this past weekend",
+       "q": [
+        "What did Tom build with the kids?",
+        "What projects has Mia's family done at home?"
+       ],
+       "ents": [
+        [
+         "Mia's husband Tom",
+         "person",
+         "made"
+        ],
+        [
+         "Mia's kids",
+         "group",
+         "with"
+        ],
+        [
+         "treehouse",
+         "thing",
+         "made"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t6",
+     "date": "2026-06-14",
+     "text": "Mia: This past weekend was our family camping trip at Pine Lake. We roasted marshmallows by the fire.",
+     "facts": [
+      {
+       "fact": "Mia's family went on a camping trip at Pine Lake this past weekend and roasted marshmallows.",
+       "when": "this past weekend",
+       "q": [
+        "Where did Mia's family go camping?",
+        "What trips has Mia's family taken?"
+       ],
+       "ents": [
+        [
+         "Mia's family",
+         "group",
+         "attended"
+        ],
+        [
+         "camping",
+         "activity",
+         "did"
+        ],
+        [
+         "Pine Lake",
+         "place",
+         "visited"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t7",
+     "date": "2026-06-17",
+     "text": "Sam: My sister Ruth just started a new job at the city library.",
+     "facts": [
+      {
+       "fact": "Sam's sister Ruth started a new job at the city library.",
+       "q": [
+        "Where does Ruth work?",
+        "What is new with Sam's sister?"
+       ],
+       "ents": [
+        [
+         "Sam",
+         "person",
+         "about"
+        ],
+        [
+         "Sam's sister Ruth",
+         "person",
+         "works_at"
+        ],
+        [
+         "city library",
+         "organization",
+         "works_at"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t8",
+     "date": "2026-06-17",
+     "text": "Mia: Nice! Does she like it so far?"
+    },
+    {
+     "id": "t9",
+     "date": "2026-06-19",
+     "text": "Sam: She loves it. Ruth spent this past weekend painting the nursery for her baby, due in August.",
+     "facts": [
+      {
+       "fact": "Sam's sister Ruth loves her new job at the city library.",
+       "q": [
+        "How does Ruth like her job?"
+       ],
+       "ents": [
+        [
+         "Sam's sister Ruth",
+         "person",
+         "likes"
+        ],
+        [
+         "city library",
+         "organization",
+         "works_at"
+        ]
+       ]
+      },
+      {
+       "fact": "Ruth painted the nursery for her baby this past weekend; the baby is due in August.",
+       "when": "this past weekend",
+       "q": [
+        "What is Ruth preparing for?",
+        "When is Ruth's baby due?"
+       ],
+       "ents": [
+        [
+         "Sam's sister Ruth",
+         "person",
+         "made"
+        ],
+        [
+         "nursery",
+         "place",
+         "made"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t10",
+     "date": "2026-06-22",
+     "text": "Mia: The little ones and I baked cookies for the school bake sale yesterday.",
+     "facts": [
+      {
+       "fact": "Mia and her kids baked cookies for the school bake sale yesterday.",
+       "when": "yesterday",
+       "q": [
+        "What did Mia bake with her kids?",
+        "What has Mia done for the school?"
+       ],
+       "ents": [
+        [
+         "Mia",
+         "person",
+         "made"
+        ],
+        [
+         "Mia's kids",
+         "group",
+         "with"
+        ],
+        [
+         "school bake sale",
+         "event",
+         "attended"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t11",
+     "date": "2026-06-22",
+     "text": "Mia: And for Father's Day the whole household drove out to my parents' farm to pick strawberries.",
+     "facts": [
+      {
+       "fact": "For Father's Day Mia's household drove to her parents' farm to pick strawberries.",
+       "q": [
+        "How did Mia's family spend Father's Day?",
+        "Where do Mia's parents live?"
+       ],
+       "ents": [
+        [
+         "Mia's household",
+         "group",
+         "attended"
+        ],
+        [
+         "Mia's parents",
+         "group",
+         "about"
+        ],
+        [
+         "Father's Day",
+         "event",
+         "attended"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t12",
+     "date": "2026-06-23",
+     "text": "Sam: We should all have a picnic sometime."
+    }
+   ],
+   "questions": [
+    {
+     "q": "What activities has Mia done with her family?",
+     "evidence": [
+      "t2",
+      "t3",
+      "t5",
+      "t6",
+      "t10",
+      "t11"
+     ],
+     "group": "group-list"
+    },
+    {
+     "q": "What is going on with Sam's family?",
+     "evidence": [
+      "t7",
+      "t9"
+     ],
+     "group": "group-member"
+    },
+    {
+     "q": "What has Mia's family made together?",
+     "evidence": [
+      "t2",
+      "t5",
+      "t10"
+     ],
+     "group": "group-member"
+    },
+    {
+     "q": "What did Mia do on the weekend of May 30, 2026?",
+     "evidence": [
+      "t3"
+     ],
+     "group": "past-date"
+    },
+    {
+     "q": "What happened in Mia's backyard on June 6, 2026?",
+     "evidence": [
+      "t5"
+     ],
+     "group": "past-date"
+    },
+    {
+     "q": "What did Ruth do on the weekend of June 13, 2026?",
+     "evidence": [
+      "t9"
+     ],
+     "group": "past-date"
+    },
+    {
+     "q": "Where was Mia's family on June 13, 2026?",
+     "evidence": [
+      "t6"
+     ],
+     "group": "past-date"
     }
    ]
   },

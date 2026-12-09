@@ -559,6 +559,48 @@ fn resolve_words(words: &[&str], d: i64) -> Option<Span> {
     Some(span)
 }
 
+/// Whether `phrase` was actually said in `text` (case, punctuation and
+/// spacing aside). The extractor must copy a time expression word for word;
+/// one it made up ("this weekend" for a message that only says "weekend")
+/// would anchor the fact to the wrong dates.
+pub fn said_in(phrase: &str, text: &str) -> bool {
+    // An absolute date ("April 20" for "the 20th") means the same whoever
+    // normalised it; only a relative phrase must be the speaker's own.
+    const RELATIVE: &[&str] = &[
+        "this",
+        "last",
+        "past",
+        "next",
+        "ago",
+        "yesterday",
+        "today",
+        "tomorrow",
+        "tonight",
+        "weekend",
+        "recently",
+        "earlier",
+        "later",
+        "previous",
+        "coming",
+    ];
+    let relative = phrase
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|w| RELATIVE.contains(&w));
+    if !relative {
+        return true;
+    }
+    let norm = |s: &str| {
+        s.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let p = norm(phrase);
+    !p.is_empty() && format!(" {} ", norm(text)).contains(&format!(" {p} "))
+}
+
 /// `fact` with its time expression anchored: `phrase` as said, the date it
 /// was said (`said`, a `YYYY-MM-DD…` timestamp) and, when [`resolve`]
 /// understands it, the dates it means. Also returns the payload record of
@@ -685,6 +727,16 @@ mod tests {
                 assert_eq!(span.render(), want, "{phrase} on {day}");
             }
         }
+    }
+
+    #[test]
+    fn a_phrase_must_have_been_said() {
+        let text = "Ana: Lovely. This past weekend we went to the café!";
+        assert!(said_in("this past weekend", text));
+        assert!(said_in("This Past  Weekend", text));
+        assert!(!said_in("this weekend", text));
+        assert!(!said_in("past week", text));
+        assert!(said_in("April 20", "I'm off on the 20th"), "absolute: kept");
     }
 
     #[test]

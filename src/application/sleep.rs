@@ -181,7 +181,26 @@ impl SleepWorker {
         let mut known_ccl_names: std::collections::HashSet<String> =
             valid_ccls.into_iter().map(|c| c.name).collect();
 
-        for fact in extracted_facts {
+        // A relative time phrase is anchored only if it was said: in the turn or the
+        // context the extractor read. A made-up phrase would date the fact
+        // wrongly; the fact keeps its text but gets no dates.
+        let said_text = {
+            let mut t = episode.raw_dialogue.clone();
+            for turn in context {
+                t.push('\n');
+                t.push_str(&turn.raw_dialogue);
+            }
+            t
+        };
+        for mut fact in extracted_facts {
+            if fact
+                .when
+                .as_deref()
+                .is_some_and(|w| !crate::domain::when::said_in(w, &said_text))
+            {
+                tracing::debug!("time phrase {:?} not in the turn: not anchored", fact.when);
+                fact.when = None;
+            }
             if !known_ccl_names.contains(&fact.ccl) {
                 let context = format!("Fact: {}", fact.fact);
                 let desc = chat
