@@ -46,6 +46,8 @@ Annotations: `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint: f
 |---|---|---|---|
 | `fact_text` | string | yes | The factual statement to store. (≤ 16,384 bytes) |
 | `ccl` | string | no | Cognitive context layer. Defaults to 'reality'. (≤ 256 bytes) |
+| `date` | string | no | Optional: when the fact happened or applies, as 2023, 2023-07 or 2023-07-08. Links the fact to that time period. |
+| `entities` | any[] | no | Optional: who and what the fact is about (e.g. ["Ana", {"name": "Ana's kids", "type": "group"}]). The fact links to these in the fact graph, as an extracted fact does. Entities already in memory that the fact names are linked anyway. (≤ 16 items) |
 | `questions` | string[] | no | Optional: 2-3 short questions the fact answers, in words other than the fact's own (e.g. 'What are Ana's plans for the summer?'). They make the fact findable by those questions; they are not returned. (≤ 16 items) |
 | `tags` | string[] | no | Tags for categorizing the fact. (≤ 64 items) |
 

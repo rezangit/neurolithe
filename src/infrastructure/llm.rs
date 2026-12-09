@@ -447,19 +447,46 @@ fn vertex_client(config: &LlmConfig, http: Client, model: String) -> VertexClien
 // Prompts (shared by every chat provider)
 // ==========================================
 
-fn extraction_prompt(valid_ccls: &[crate::domain::models::CclDefinition]) -> String {
+fn extraction_prompt(
+    valid_ccls: &[crate::domain::models::CclDefinition],
+    options: &crate::domain::ports::ExtractionOptions,
+) -> String {
     let ccl_descriptions = valid_ccls
         .iter()
         .map(|c| format!("- '{}' ({})", c.name, c.description))
         .collect::<Vec<_>>()
         .join("\n");
+    let answered = if options.questions {
+        "When the new message answers an earlier question, the answer is the fact, and the question \
+belongs in its \"questions\"."
+    } else {
+        "When the new message answers an earlier question, the answer is the fact."
+    };
+    let questions = if options.questions {
+        "
+            Questions: for each fact, write 2 or 3 short questions it answers, as someone looking for \
+it later would ask them. At least one asks at the level of the kind of thing the fact is: a plan, \
+hobby, preference, trait, reason, event, job, possession or relationship (\"What are Ana's \
+hobbies?\", \"What does Ben's son like?\", \"Why did Ana move?\"). One asks about its specifics, \
+in words other than the fact's own where you can. When the new message replies to an earlier turn, \
+include the question it replied to, rephrased to stand on its own. Never write a question that would \
+fit many unrelated facts (\"What did Ana share?\", \"What photo did Ben show?\")."
+    } else {
+        ""
+    };
+    let questions_field = if options.questions {
+        "\"questions\": [\"...\"], "
+    } else {
+        ""
+    };
 
     format!("
             You extract memories from one turn of a conversation, so that they can be found later \
 by someone asking about it.
-            The input gives the message date, sometimes the earlier turns of the conversation (context \
-only), and the new message. Extract facts from the NEW MESSAGE only; use the earlier turns just to \
-understand it (who \"she\" is, what \"it\" or \"there\" refers to).
+            The input gives the message date, sometimes the entities already known, sometimes the \
+earlier turns of the conversation (context only), and the new message. Extract facts from the NEW \
+MESSAGE only; use the earlier turns just to understand it (who \"she\" is, what \"it\" or \"there\" \
+refers to).
             Extract everything worth remembering that the new message states or shows: events and what \
 happened at them, plans, decisions, reasons and purposes, feelings and opinions, descriptions and \
 details (names, places, numbers, colours, titles, items), preferences, relationships and identities.
@@ -470,37 +497,43 @@ drawing shows. Record such a property, object, purpose or opinion as a fact abou
 to, and name whose opinion it is. Skip only a message with no content of its own: a bare question, a \
 greeting, thanks, or agreement that adds nothing (\"Wow!\", \"Why that one?\").
             Never record the speech act itself (\"Ana asked Ben about his trip\", \"Ben told Ana about \
-his job\"): record what was said. When the new message answers an earlier question, the answer is \
-the fact, and the question belongs in its \"questions\".
+his job\"): record what was said. {answered}
+            Who took part: name as taking part in an event or activity only the people the message \
+says took part. \"I went\" is the speaker alone; \"we went\" is the speaker and whoever \"we\" are \
+in the message or its context. The person being told is not a participant unless the message says \
+so: \"Ana: I visited a café last weekend\" said to Ben is a fact about Ana, not about Ana and Ben.
             Write each fact as one self-contained sentence that makes sense on its own: name the people \
 involved (never \"I\", \"he\", \"she\" or \"they\"; the speaker is named before the colon in a \
 message such as \"Ana: ...\"), keep the specific details, and do not invent anything the message \
 does not say.
             Time: when a fact has a time expression, relative (\"yesterday\", \"two weekends ago\", \
-\"last summer\") or absolute (\"in May\", \"June 14th\", \"2020\"), keep it in the fact as said \
-and copy it, word for word, into \"when\". Do not work out dates yourself: they are computed from \
-the message date. \"when\" is null when the fact has no time expression.
-            Questions: for each fact, write 2 or 3 short questions it answers, as someone looking for \
-it later would ask them. At least one asks at the level of the kind of thing the fact is: a plan, \
-hobby, preference, trait, reason, event, job, possession or relationship (\"What are Ana's \
-hobbies?\", \"What does Ben's son like?\", \"Why did Ana move?\"). One asks about its specifics, \
-in words other than the fact's own where you can. When the new message replies to an earlier turn, \
-include the question it replied to, rephrased to stand on its own. Never write a question that would \
-fit many unrelated facts (\"What did Ana share?\", \"What photo did Ben show?\").
-            Entities: in \"relationships\", list every person, place, organization, event, activity, \
-topic or thing the fact mentions, including who it is about. \"target_entity\" is its name, as \
-specific as the message allows (\"Riverside animal shelter\", \"Ana's son Leo\"), and the same name \
-every time for the same thing: a person by name when the name is known. \"type\" is one of person, \
-place, organization, event, activity, topic, thing. \"relation\" is a short verb phrase for how \
-the fact involves it (\"is about\", \"works at\", \"visited\"). \"valid_from\" and \
-\"valid_until\" are YYYY-MM-DD dates only when the message gives them, else null.
+\"this past weekend\", \"last summer\") or absolute (\"in May\", \"June 14th\", \"2020\"), keep it \
+in the fact as said and copy it, word for word, into \"when\". Do not work out dates yourself: they \
+are computed from the message date. \"when\" is null when the fact has no time expression.{questions}
+            Entities: in \"relationships\", list what the fact is about that other facts could share: \
+a person; a group of people (\"Ana's kids\", \"Ana's family\", a team or club); a place; an \
+organization; an activity (\"pottery\", \"camping\"); a topic; a named event (\"the charity 5K\"); \
+a specific named or owned thing (\"Ana's violin\"). Include the person the fact is about. Do not \
+list a description of a photo or picture, an abstract phrase (\"family time\", \"support\", \
+\"special moments\"), or a restatement of the fact. A fact with nothing of that kind lists only its \
+people.
+            Entity names: \"target_entity\" is the shortest name that identifies it. A group or thing \
+that belongs to someone takes its owner's name (\"Ana's kids\", not \"kids\", when whose kids is \
+known; \"Ana's family\", not \"family\"). When the input lists known entities and one of them means \
+the same thing, use its name exactly as listed; write a new name only when none fits. Never use a \
+known name for a different person or thing because the names look alike.
+            \"type\" is one of person, group, place, organization, event, activity, topic, thing. \
+\"relation\" is one of about, did, attended, visited, made, owns, likes, dislikes, plans, \
+located_in, member_of, works_at, with, related_to; \"label\" is the relation in a few words of your \
+own (\"went camping with\"). \"valid_from\" and \"valid_until\" are YYYY-MM-DD dates only when the \
+message gives them, else null.
             The available Cognitive Context Layers (CCL) are:
-{}
+{ccl_descriptions}
             You MUST assign a valid 'ccl' to each fact and relationship based on these definitions.
-            Return format: {{\"facts\": [{{\"fact\": \"...\", \"ccl\": \"reality\", \"tags\": [...], \"questions\": [\"...\"], \"when\": \"... or null\", \"relationships\": [{{\"target_entity\": \"...\", \"type\": \"person\", \"relation\": \"is about\", \"ccl\": \"reality\", \"valid_from\": null, \"valid_until\": null}}]}}]}}
+            Return format: {{\"facts\": [{{\"fact\": \"...\", \"ccl\": \"reality\", \"tags\": [...], {questions_field}\"when\": \"... or null\", \"relationships\": [{{\"target_entity\": \"...\", \"type\": \"person\", \"relation\": \"about\", \"label\": \"...\", \"ccl\": \"reality\", \"valid_from\": null, \"valid_until\": null}}]}}]}}
             If no facts are present, return {{\"facts\": []}}.
             Output ONLY valid JSON.
-        ", ccl_descriptions)
+        ")
 }
 
 /// System prompt of `fact_questions` (the `neurolithe enrich` backfill).
@@ -622,11 +655,21 @@ impl ChatModel for OpenAiClient {
         dialogue: &str,
         valid_ccls: &[crate::domain::models::CclDefinition],
     ) -> Result<Vec<ExtractedFact>> {
+        self.extract_facts_with(dialogue, valid_ccls, &Default::default())
+            .await
+    }
+
+    async fn extract_facts_with(
+        &self,
+        dialogue: &str,
+        valid_ccls: &[crate::domain::models::CclDefinition],
+        options: &crate::domain::ports::ExtractionOptions,
+    ) -> Result<Vec<ExtractedFact>> {
         let content = self
             .chat(json!({
                 "model": self.model,
                 "messages": [
-                    {"role": "system", "content": extraction_prompt(valid_ccls)},
+                    {"role": "system", "content": extraction_prompt(valid_ccls, options)},
                     {"role": "user", "content": dialogue}
                 ],
                 "response_format": {"type": "json_object"}
@@ -746,10 +789,20 @@ impl ChatModel for GeminiClient {
         dialogue: &str,
         valid_ccls: &[crate::domain::models::CclDefinition],
     ) -> Result<Vec<ExtractedFact>> {
+        self.extract_facts_with(dialogue, valid_ccls, &Default::default())
+            .await
+    }
+
+    async fn extract_facts_with(
+        &self,
+        dialogue: &str,
+        valid_ccls: &[crate::domain::models::CclDefinition],
+        options: &crate::domain::ports::ExtractionOptions,
+    ) -> Result<Vec<ExtractedFact>> {
         let content = self
             .generate(json!({
                 "system_instruction": {
-                    "parts": [{"text": extraction_prompt(valid_ccls)}]
+                    "parts": [{"text": extraction_prompt(valid_ccls, options)}]
                 },
                 "contents": [{
                     "parts": [{"text": dialogue}]
@@ -926,8 +979,22 @@ impl ChatModel for AnthropicClient {
         dialogue: &str,
         valid_ccls: &[crate::domain::models::CclDefinition],
     ) -> Result<Vec<ExtractedFact>> {
+        self.extract_facts_with(dialogue, valid_ccls, &Default::default())
+            .await
+    }
+
+    async fn extract_facts_with(
+        &self,
+        dialogue: &str,
+        valid_ccls: &[crate::domain::models::CclDefinition],
+        options: &crate::domain::ports::ExtractionOptions,
+    ) -> Result<Vec<ExtractedFact>> {
         let text = self
-            .message(&extraction_prompt(valid_ccls), dialogue, EXTRACT_MAX_TOKENS)
+            .message(
+                &extraction_prompt(valid_ccls, options),
+                dialogue,
+                EXTRACT_MAX_TOKENS,
+            )
             .await?;
         if text.trim().is_empty() {
             return Ok(Vec::new());
@@ -1497,5 +1564,24 @@ mod tests {
             "{:?}",
             setup.warnings
         );
+    }
+
+    /// With questions off, the prompt neither asks for them nor shows the
+    /// field; either way it carries the participant, entity and relation
+    /// rules.
+    #[test]
+    fn extraction_prompt_follows_the_options() {
+        use crate::domain::ports::ExtractionOptions;
+        let on = extraction_prompt(&[], &ExtractionOptions { questions: true });
+        let off = extraction_prompt(&[], &ExtractionOptions { questions: false });
+        assert!(on.contains("Questions: for each fact") && on.contains("\"questions\": ["));
+        assert!(!off.contains("Questions:") && !off.contains("\"questions\""));
+        for p in [&on, &off] {
+            assert!(p.contains("Who took part"));
+            assert!(p.contains("The person being told is not a participant"));
+            assert!(p.contains("use its name exactly as listed"));
+            assert!(p.contains("about, did, attended, visited, made, owns"));
+            assert!(p.contains("description of a photo"));
+        }
     }
 }

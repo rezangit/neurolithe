@@ -41,6 +41,7 @@ fn link(repo: &SqliteMemoryRepository, fact_id: i64, name: &str, relation: &str)
         &tenant(),
         fact_id,
         &EntityLink {
+            label: None,
             name: name.into(),
             entity_type: "person",
             relation: relation.into(),
@@ -92,8 +93,9 @@ fn names_with_one_key_are_one_node_and_links_are_not_repeated() {
     link(&r, b, "ana's children", "is about");
     link(&r, b, "ana's children", "is about");
     link(&r, b, "the", "is about"); // no key: no link
+    // One "Ana's kids" node, linked up to "Ana's family" and on to "Ana".
     let (nodes, edges) = r.graph_stats(&tenant()).unwrap();
-    assert_eq!((nodes, edges), (1, 2));
+    assert_eq!((nodes, edges), (3, 4));
     // The entity has no vector, so it takes no KNN slot.
     let vectors: i64 = r
         .conn
@@ -237,4 +239,133 @@ fn a_period_the_query_names_seeds_the_graph() {
             .unwrap()
             .is_empty()
     );
+}
+
+fn link_as(repo: &SqliteMemoryRepository, fact_id: i64, name: &str, t: &'static str) {
+    repo.link_entity(
+        &tenant(),
+        fact_id,
+        &EntityLink {
+            label: Some("took part in".into()),
+            name: name.into(),
+            entity_type: t,
+            relation: "did".into(),
+            ccl: "reality".into(),
+            valid_from: None,
+            valid_until: None,
+        },
+    )
+    .unwrap();
+}
+
+/// Ten distractors nearer the query, and a fact about "Ana's kids" that
+/// shares no word with a question about Ana's family: the group link from
+/// the kids to the family carries the question to it.
+fn family_store() -> SqliteMemoryRepository {
+    let r = repo(Ranking::default());
+    for i in 0..10 {
+        let t = 0.1 * i as f32;
+        let t = if i >= 3 { t + 0.1 } else { t };
+        fact(&r, &format!("Item {i} is stored on shelf {i}"), at(t));
+    }
+    let pottery = fact(&r, "They made clay bowls at a pottery workshop", at(0.35));
+    link_as(&r, pottery, "Ana's kids", "group");
+    let museum = fact(&r, "The museum trip was a hit", at(0.36));
+    link_as(&r, museum, "Ana's family", "group");
+    r
+}
+
+#[test]
+fn a_question_about_a_family_reaches_facts_about_its_kids() {
+    let r = family_store();
+    let q = "What has Ana's family done together?";
+    let off = recall(&r, q, at(0.0), 3, Some(false));
+    assert!(!off.iter().any(|f| f.contains("pottery")), "{off:?}");
+    let on = recall(&r, q, at(0.0), 3, None);
+    assert!(on.iter().any(|f| f.contains("pottery")), "{on:?}");
+    assert!(on.iter().any(|f| f.contains("museum")), "{on:?}");
+}
+
+#[test]
+fn two_owners_never_share_a_group() {
+    let r = repo(Ranking::default());
+    let a = fact(&r, "Ana's kids like the beach", at(0.0));
+    let b = fact(&r, "Ben's kids like the zoo", at(0.1));
+    link_as(&r, a, "Ana's kids", "group");
+    link_as(&r, b, "Ben's kids", "group");
+    let keys: Vec<String> = {
+        let mut stmt = r
+            .conn
+            .prepare("SELECT key FROM graph_keys ORDER BY key")
+            .unwrap();
+        stmt.query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    };
+    assert_eq!(
+        keys,
+        [
+            "e:ana",
+            "e:ana child",
+            "e:ana family",
+            "e:ben",
+            "e:ben child",
+            "e:ben family"
+        ]
+    );
+}
+
+#[test]
+fn non_entities_link_nothing_and_relations_are_fixed() {
+    let r = repo(Ranking::default());
+    let a = fact(&r, "Ana shared a photo of a trail", at(0.0));
+    link_as(
+        &r,
+        a,
+        "photo of a woman and a child walking on a trail",
+        "thing",
+    );
+    link_as(&r, a, "family moments", "thing");
+    link_as(&r, a, "Ana", "person");
+    let shape = r.graph_shape(&tenant()).unwrap();
+    assert_eq!((shape.entity_nodes, shape.edges), (1, 1));
+    let (relation, label): (String, String) = r
+        .conn
+        .query_row("SELECT relation, label FROM edges", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .unwrap();
+    assert_eq!((relation.as_str(), label.as_str()), ("did", "took part in"));
+}
+
+#[test]
+fn known_entities_are_those_the_text_names_then_the_most_connected() {
+    let r = repo(Ranking::default());
+    let a = fact(&r, "Ana's kids like the beach", at(0.0));
+    link_as(&r, a, "Ana's kids", "group");
+    link_as(&r, a, "Riverside pottery studio", "place");
+    let names = |text: &str, limit: usize| -> Vec<String> {
+        r.known_entities(&tenant(), text, limit)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect()
+    };
+    let named = names("Ana: the kids loved the pottery studio", 3);
+    assert!(
+        named.contains(&"Riverside pottery studio".to_string()),
+        "{named:?}"
+    );
+    assert_eq!(names("anything", 0), Vec::<String>::new());
+    // With room left, the most connected others fill it.
+    assert_eq!(names("nothing in common", 10).len(), 4);
+    // Exact naming, for a fact stored without extraction.
+    let exact: Vec<String> = r
+        .entities_named_in(&tenant(), "We met at Riverside pottery studio")
+        .unwrap()
+        .into_iter()
+        .map(|e| e.name)
+        .collect();
+    assert_eq!(exact, ["Riverside pottery studio"]);
 }

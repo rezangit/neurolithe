@@ -98,6 +98,10 @@ pub struct RecallOptions {
     /// Run the graph leg (facts linked to what the query is about): `None`
     /// = `[retrieval] graph_weight > 0`, `Some(false)` = off for this call.
     pub graph: Option<bool>,
+    /// Seed the graph leg also from this many top direct hits' entities:
+    /// `None` = `[retrieval] graph_seed_hits`. (Not exposed on MCP; `eval`
+    /// uses it to compare settings on one store.)
+    pub graph_seed_hits: Option<usize>,
 }
 
 /// Temporal filter for memory queries
@@ -167,7 +171,12 @@ impl MemoryResult {
 /// A 1-hop connection returned in query results
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MemoryConnection {
+    /// How they are linked: for a fact and an entity, one of
+    /// `domain::graph::RELATIONS`.
     pub relation: String,
+    /// The extractor's own wording of the relation, when it had one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     pub entity: String,
     pub ccl: String,
     pub valid_from: Option<String>,

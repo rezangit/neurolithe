@@ -25,3 +25,16 @@ questions asked in other words; recall returns the fact text only.
 {"fact_text": "Ana is looking at cooking schools.",
  "questions": ["What are Ana's plans for the spring?", "Is Ana planning to adopt?"]}
 ```
+
+Optional `entities` and `date` put the fact in the fact graph like an
+extracted fact. Each entity is a name, or `{"name", "type"}` with `type` one
+of person, group, place, organization, event, activity, topic, thing; the
+fact links to it with the relation `about`. `date` (`2023`, `2023-07` or
+`2023-07-08`) links it to that period. Entities already in memory whose every
+name word appears in `fact_text` are linked as well, with no model call.
+
+```json
+{"fact_text": "Ana's kids won a ribbon at the county fair.",
+ "entities": [{"name": "Ana's kids", "type": "group"}, "county fair"],
+ "date": "2023-10-14"}
+```

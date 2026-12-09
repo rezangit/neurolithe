@@ -9,11 +9,12 @@
 //!   `edges.role` holds the entity type, or `time` for a period.
 
 use crate::domain::graph::{
-    PERIOD_KIND, TIME_ROLE, entity_graph_key, entity_key, key_words, node_weight, period_graph_key,
+    GROUP_ROLE, MEMBER_OF, PERIOD_KIND, TIME_ROLE, canonical_relation, entity_graph_key,
+    entity_key, group_parent, is_entity_name, key_words, node_weight, period_graph_key,
     period_keys, period_label, query_period_patterns,
 };
 use crate::domain::models::{ENTITY_KIND, TenantId};
-use crate::domain::ports::EntityLink;
+use crate::domain::ports::{EntityLink, GraphShape, KnownEntity};
 use crate::domain::ranking::{fts_match_query, stem};
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -56,18 +57,31 @@ fn node_for_key_or_create(
     Ok(id)
 }
 
-/// Add an edge fact → node unless one with this relation exists.
-#[allow(clippy::too_many_arguments)]
-fn add_edge(
-    conn: &Connection,
-    fact_id: i64,
-    node_id: i64,
-    relation: &str,
-    role: &str,
-    ccl: &str,
-    valid_from: Option<&str>,
-    valid_until: Option<&str>,
-) -> Result<()> {
+/// An edge to add: what it links and how.
+struct NewEdge<'a> {
+    source: i64,
+    target: i64,
+    relation: &'a str,
+    /// The extractor's own wording, when it differs from `relation`.
+    label: Option<&'a str>,
+    role: &'a str,
+    ccl: &'a str,
+    valid_from: Option<&'a str>,
+    valid_until: Option<&'a str>,
+}
+
+/// Add an edge unless one with this source, target and relation exists.
+fn add_edge(conn: &Connection, e: NewEdge<'_>) -> Result<()> {
+    let NewEdge {
+        source: fact_id,
+        target: node_id,
+        relation,
+        label,
+        role,
+        ccl,
+        valid_from,
+        valid_until,
+    } = e;
     use crate::domain::when::normalize_edge_date;
     let exists: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM edges WHERE source_id = ?1 AND target_id = ?2 AND relation = ?3)",
@@ -78,8 +92,8 @@ fn add_edge(
         return Ok(());
     }
     conn.execute(
-        "INSERT INTO edges (source_id, target_id, relation, ccl, valid_from, valid_until, weight, role)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1.0, ?7)",
+        "INSERT INTO edges (source_id, target_id, relation, ccl, valid_from, valid_until, weight, role, label)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1.0, ?7, ?8)",
         params![
             fact_id,
             node_id,
@@ -87,7 +101,8 @@ fn add_edge(
             ccl,
             valid_from.and_then(|d| normalize_edge_date(d, false)),
             valid_until.and_then(|d| normalize_edge_date(d, true)),
-            role
+            role,
+            label
         ],
     )?;
     Ok(())
@@ -108,46 +123,128 @@ pub(super) fn link_entity(
 }
 
 /// Link a fact to the entity `link` names: the entity node with the same
-/// key (see `domain::graph::entity_key`), created when new. A name with no
-/// key (only articles) links nothing. Runs in the caller's transaction.
+/// key (see `domain::graph::entity_key`), created when new, and that node
+/// to the wider group it belongs to (`domain::graph::group_parent`). A name
+/// that is not an entity (`domain::graph::is_entity_name`: a picture
+/// description, an abstract phrase) links nothing. The relation is stored
+/// as one of `domain::graph::RELATIONS`, the extractor's wording as the
+/// edge's label. Runs in the caller's transaction.
 pub(crate) fn link_entity_in(
     tx: &Connection,
     tenant_id: &TenantId,
     fact_id: i64,
     link: &EntityLink,
 ) -> Result<()> {
-    let Some(key) = entity_key(&link.name) else {
+    if !is_entity_name(&link.name) {
         return Ok(());
-    };
-    let payload = serde_json::json!({
-        "fact": link.name.trim(),
-        "tags": [ENTITY_KIND],
-        "kind": ENTITY_KIND,
-        "type": link.entity_type,
-    });
-    let node = node_for_key_or_create(
+    }
+    let Some(node) = entity_node(
         tx,
         &tenant_id.0,
-        &entity_graph_key(&key),
-        &payload,
-        &link.ccl,
-    )?;
-    let relation = if link.relation.trim().is_empty() {
-        "mentions"
-    } else {
-        link.relation.trim()
-    };
-    add_edge(
-        tx,
-        fact_id,
-        node,
-        relation,
+        link.name.trim(),
         link.entity_type,
         &link.ccl,
-        link.valid_from.as_deref(),
-        link.valid_until.as_deref(),
+    )?
+    else {
+        return Ok(());
+    };
+    let raw = link.relation.trim();
+    let relation = if raw.is_empty() {
+        "about"
+    } else {
+        canonical_relation(raw)
+    };
+    let label = link
+        .label
+        .as_deref()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .or_else(|| {
+            (!raw.is_empty() && raw.to_lowercase().replace([' ', '-'], "_") != relation)
+                .then_some(raw)
+        });
+    add_edge(
+        tx,
+        NewEdge {
+            source: fact_id,
+            target: node,
+            relation,
+            label,
+            role: link.entity_type,
+            ccl: &link.ccl,
+            valid_from: link.valid_from.as_deref(),
+            valid_until: link.valid_until.as_deref(),
+        },
     )?;
     Ok(())
+}
+
+/// Deepest chain of group links followed from one entity.
+const MAX_GROUP_DEPTH: usize = 3;
+
+/// The entity node named `name` (by key), created when new; a new or found
+/// owned group is linked to its wider group, up to [`MAX_GROUP_DEPTH`]
+/// levels. `None` for a name with no key.
+pub(crate) fn entity_node(
+    tx: &Connection,
+    tenant: &str,
+    name: &str,
+    entity_type: &str,
+    ccl: &str,
+) -> Result<Option<i64>> {
+    let Some(key) = entity_key(name) else {
+        return Ok(None);
+    };
+    let payload = serde_json::json!({
+        "fact": name,
+        "tags": [ENTITY_KIND],
+        "kind": ENTITY_KIND,
+        "type": entity_type,
+    });
+    let node = node_for_key_or_create(tx, tenant, &entity_graph_key(&key), &payload, ccl)?;
+    let (mut child, mut child_name) = (node, name.to_string());
+    for _ in 0..MAX_GROUP_DEPTH {
+        let Some((parent_name, parent_type, role)) = group_parent(&child_name) else {
+            break;
+        };
+        let Some(parent_key) = entity_key(&parent_name) else {
+            break;
+        };
+        let parent_payload = serde_json::json!({
+            "fact": parent_name,
+            "tags": [ENTITY_KIND],
+            "kind": ENTITY_KIND,
+            "type": parent_type,
+        });
+        let parent = node_for_key_or_create(
+            tx,
+            tenant,
+            &entity_graph_key(&parent_key),
+            &parent_payload,
+            ccl,
+        )?;
+        if parent == child {
+            break;
+        }
+        add_edge(
+            tx,
+            NewEdge {
+                source: child,
+                target: parent,
+                relation: MEMBER_OF,
+                label: None,
+                role,
+                ccl,
+                valid_from: None,
+                valid_until: None,
+            },
+        )?;
+        if role != GROUP_ROLE {
+            break;
+        }
+        (child, child_name) = (parent, parent_name);
+    }
+    Ok(Some(node))
 }
 
 /// Link a fact to its periods, in one transaction (see [`link_period_in`]).
@@ -187,13 +284,16 @@ pub(crate) fn link_period_in(
             node_for_key_or_create(tx, &tenant_id.0, &period_graph_key(&period), &payload, ccl)?;
         add_edge(
             tx,
-            fact_id,
-            node,
-            "during",
-            TIME_ROLE,
-            ccl,
-            Some(from),
-            Some(to),
+            NewEdge {
+                source: fact_id,
+                target: node,
+                relation: "during",
+                label: None,
+                role: TIME_ROLE,
+                ccl,
+                valid_from: Some(from),
+                valid_until: Some(to),
+            },
         )?;
     }
     Ok(())
@@ -208,6 +308,50 @@ const MIN_COVERAGE: f64 = 0.5;
 
 fn stems(words: &[String]) -> HashSet<String> {
     words.iter().map(|w| stem(w)).collect()
+}
+
+/// Share of a group's seed weight its members get ("Ana's family" →
+/// "Ana's kids"), and a member's its group.
+const GROUP_DOWN: f64 = 0.8;
+const GROUP_UP: f64 = 0.5;
+
+/// Spread seed weight across group edges (`domain::graph::GROUP_ROLE`): a
+/// query about a family also reaches facts about its members, and, more
+/// weakly, one about the kids reaches the family. Owner edges are not
+/// crossed. Each node keeps its strongest weight.
+fn expand_groups(conn: &Connection, seeds: &mut HashMap<i64, f64>) -> Result<()> {
+    let mut frontier: Vec<(i64, f64)> = seeds.iter().map(|(k, v)| (*k, *v)).collect();
+    let mut down =
+        conn.prepare("SELECT source_id FROM edges WHERE target_id = ?1 AND role = ?2")?;
+    let mut up = conn.prepare("SELECT target_id FROM edges WHERE source_id = ?1 AND role = ?2")?;
+    for _ in 0..MAX_GROUP_DEPTH {
+        let mut next = Vec::new();
+        for (id, w) in &frontier {
+            let members = down
+                .query_map(params![id, GROUP_ROLE], |r| r.get::<_, i64>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            let groups = up
+                .query_map(params![id, GROUP_ROLE], |r| r.get::<_, i64>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            for (other, f) in members
+                .into_iter()
+                .map(|m| (m, GROUP_DOWN))
+                .chain(groups.into_iter().map(|g| (g, GROUP_UP)))
+            {
+                let nw = w * f;
+                let cur = seeds.entry(other).or_insert(0.0);
+                if nw > *cur + 1e-9 {
+                    *cur = nw;
+                    next.push((other, nw));
+                }
+            }
+        }
+        if next.is_empty() {
+            break;
+        }
+        frontier = next;
+    }
+    Ok(())
 }
 
 /// The graph leg's seeds for a query: `(node id, weight)`, weight in 0..1.
@@ -295,6 +439,7 @@ pub(super) fn graph_seeds(
     if seeds.is_empty() {
         return Ok(Vec::new());
     }
+    expand_groups(conn, &mut seeds)?;
     let total: i64 = conn.query_row(
         "SELECT COUNT(*) FROM nodes WHERE tenant_id = ?1 AND status = 'active'
            AND (CASE WHEN json_valid(payload) THEN json_extract(payload, '$.kind') END) IS NULL",
@@ -316,4 +461,142 @@ pub(super) fn graph_seeds(
     out.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
     out.truncate(MAX_SEEDS);
     Ok(out)
+}
+
+/// Entity nodes whose name words the `text` covers by at least
+/// `min_coverage` (stemmed, see [`graph_seeds`]), best covered first, then
+/// most connected.
+fn entities_covered(
+    conn: &Connection,
+    tenant: &str,
+    text: &str,
+    min_coverage: f64,
+) -> Result<Vec<(KnownEntity, i64)>> {
+    let Some(fts) = fts_match_query(text, true) else {
+        return Ok(Vec::new());
+    };
+    let text_stems = stems(&key_words(text));
+    let mut stmt = conn.prepare(
+        "SELECT n.id, n.payload,
+                (SELECT COUNT(*) FROM edges e WHERE e.target_id = n.id OR e.source_id = n.id)
+         FROM fts_nodes f CROSS JOIN nodes n ON n.id = f.rowid
+         WHERE fts_nodes MATCH ?1 AND n.tenant_id = ?2 AND n.status = 'active'
+           AND json_valid(n.payload) AND json_extract(n.payload, '$.kind') = 'entity'
+         LIMIT ?3",
+    )?;
+    let rows = stmt
+        .query_map(params![fts, tenant, ENTITY_CANDIDATES], |r| {
+            Ok((r.get::<_, String>(1)?, r.get::<_, i64>(2)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut out = Vec::new();
+    for (payload, degree) in rows {
+        let v: serde_json::Value = serde_json::from_str(&payload).unwrap_or_default();
+        let name = v["fact"].as_str().unwrap_or("").to_string();
+        let words = stems(&key_words(&name));
+        if words.is_empty() {
+            continue;
+        }
+        let coverage = words.intersection(&text_stems).count() as f64 / words.len() as f64;
+        if coverage + 1e-9 >= min_coverage {
+            let entity_type = v["type"].as_str().unwrap_or("thing").to_string();
+            out.push((KnownEntity { name, entity_type }, coverage, degree));
+        }
+    }
+    out.sort_by(|a, b| {
+        b.1.total_cmp(&a.1)
+            .then(b.2.cmp(&a.2))
+            .then(a.0.name.cmp(&b.0.name))
+    });
+    Ok(out.into_iter().map(|(e, _, d)| (e, d)).collect())
+}
+
+/// See `MemoryRepository::known_entities`.
+pub(super) fn known_entities(
+    conn: &Connection,
+    tenant_id: &TenantId,
+    text: &str,
+    limit: usize,
+) -> Result<Vec<KnownEntity>> {
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
+    let mut out: Vec<KnownEntity> = entities_covered(conn, &tenant_id.0, text, MIN_COVERAGE)?
+        .into_iter()
+        .map(|(e, _)| e)
+        .take(limit)
+        .collect();
+    if out.len() < limit {
+        let mut stmt = conn.prepare(
+            "SELECT n.payload FROM nodes n
+             WHERE n.tenant_id = ?1 AND n.status = 'active' AND json_valid(n.payload)
+               AND json_extract(n.payload, '$.kind') = 'entity'
+             ORDER BY (SELECT COUNT(*) FROM edges e WHERE e.target_id = n.id) DESC, n.id
+             LIMIT ?2",
+        )?;
+        let rows = stmt
+            .query_map(params![tenant_id.0, limit as i64], |r| {
+                r.get::<_, String>(0)
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for payload in rows {
+            if out.len() >= limit {
+                break;
+            }
+            let v: serde_json::Value = serde_json::from_str(&payload).unwrap_or_default();
+            let name = v["fact"].as_str().unwrap_or("").to_string();
+            if name.is_empty() || out.iter().any(|e| e.name == name) {
+                continue;
+            }
+            let entity_type = v["type"].as_str().unwrap_or("thing").to_string();
+            out.push(KnownEntity { name, entity_type });
+        }
+    }
+    Ok(out)
+}
+
+/// See `MemoryRepository::entities_named_in`.
+pub(super) fn entities_named_in(
+    conn: &Connection,
+    tenant_id: &TenantId,
+    text: &str,
+) -> Result<Vec<KnownEntity>> {
+    Ok(entities_covered(conn, &tenant_id.0, text, 1.0)?
+        .into_iter()
+        .map(|(e, _)| e)
+        .collect())
+}
+
+/// See `MemoryRepository::graph_shape`.
+pub(super) fn graph_shape(conn: &Connection, tenant_id: &TenantId) -> Result<GraphShape> {
+    let t = &tenant_id.0;
+    let count = |sql: &str| -> Result<usize> {
+        Ok(conn.query_row(sql, params![t], |r| r.get::<_, i64>(0))? as usize)
+    };
+    Ok(GraphShape {
+        entity_nodes: count(
+            "SELECT COUNT(*) FROM nodes WHERE tenant_id = ?1 AND json_valid(payload)
+               AND json_extract(payload, '$.kind') = 'entity'",
+        )?,
+        period_nodes: count(
+            "SELECT COUNT(*) FROM nodes WHERE tenant_id = ?1 AND json_valid(payload)
+               AND json_extract(payload, '$.kind') = 'period'",
+        )?,
+        edges: count(
+            "SELECT COUNT(*) FROM edges e JOIN nodes n ON n.id = e.source_id WHERE n.tenant_id = ?1",
+        )?,
+        single_edge_entities: count(
+            "SELECT COUNT(*) FROM nodes n WHERE n.tenant_id = ?1 AND json_valid(n.payload)
+               AND json_extract(n.payload, '$.kind') = 'entity'
+               AND (SELECT COUNT(*) FROM edges e WHERE e.target_id = n.id OR e.source_id = n.id) = 1",
+        )?,
+        relation_names: count(
+            "SELECT COUNT(DISTINCT e.relation) FROM edges e JOIN nodes n ON n.id = e.source_id
+             WHERE n.tenant_id = ?1",
+        )?,
+        group_edges: count(&format!(
+            "SELECT COUNT(*) FROM edges e JOIN nodes n ON n.id = e.source_id
+             WHERE n.tenant_id = ?1 AND e.role = '{GROUP_ROLE}'"
+        ))?,
+    })
 }

@@ -107,6 +107,7 @@ fn about_subjects(conn: &Connection, turn_id: i64) -> Result<Vec<MemoryConnectio
             format!("{label} ({data_id})")
         };
         out.push(MemoryConnection {
+            label: None,
             relation: "about".into(),
             entity,
             ccl: "working".into(),

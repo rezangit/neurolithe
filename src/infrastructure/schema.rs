@@ -173,6 +173,7 @@ pub fn init_schema(conn: &Connection, vector_dimension: usize) -> rusqlite::Resu
     // `time` for a period), and the key → node map that makes one node per
     // entity / period (see `domain::graph`).
     add_column_if_missing(conn, "edges", "role", "TEXT")?;
+    add_column_if_missing(conn, "edges", "label", "TEXT")?;
     conn.execute(
         "CREATE TABLE IF NOT EXISTS graph_keys (
             tenant_id TEXT NOT NULL,

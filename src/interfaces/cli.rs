@@ -623,6 +623,13 @@ pub async fn reembed_command(
 /// facts (see `application::enrich`). Opens the workspace like a server
 /// does (shared lease), so it can run beside one.
 pub async fn enrich_command(config: &AppConfig, out: &mut dyn Write) -> Result<()> {
+    if !config.learning().questions {
+        writeln!(
+            out,
+            "Nothing to do: fact questions are off ([stm] fact_questions = false)."
+        )?;
+        return Ok(());
+    }
     let models = crate::daemon::build_models(config);
     let Some(chat) = models.chat.clone() else {
         bail!(
@@ -713,6 +720,23 @@ pub async fn eval_command(
                 "graph leg on".into(),
                 RecallOptions {
                     graph: Some(true),
+                    graph_seed_hits: Some(0),
+                    ..Default::default()
+                },
+            ),
+            (
+                "graph leg on, seeded from the top 3 hits".into(),
+                RecallOptions {
+                    graph: Some(true),
+                    graph_seed_hits: Some(3),
+                    ..Default::default()
+                },
+            ),
+            (
+                "graph leg on, seeded from the top 10 hits".into(),
+                RecallOptions {
+                    graph: Some(true),
+                    graph_seed_hits: Some(10),
                     ..Default::default()
                 },
             ),

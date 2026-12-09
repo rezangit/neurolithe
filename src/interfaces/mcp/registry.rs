@@ -420,6 +420,28 @@ fn store_memory_schema() -> Value {
                 "maxItems": MAX_QUESTIONS,
                 "description": "Optional: 2-3 short questions the fact answers, in words other than the fact's own (e.g. 'What are Ana's plans for the summer?'). They make the fact findable by those questions; they are not returned."
             },
+            "entities": {
+                "type": "array",
+                "maxItems": MAX_ENTITIES,
+                "items": {
+                    "oneOf": [
+                        { "type": "string", "maxLength": MAX_ID_BYTES },
+                        {
+                            "type": "object",
+                            "properties": {
+                                "name": { "type": "string", "maxLength": MAX_ID_BYTES },
+                                "type": { "type": "string", "enum": ["person", "group", "place", "organization", "event", "activity", "topic", "thing"] }
+                            },
+                            "required": ["name"]
+                        }
+                    ]
+                },
+                "description": "Optional: who and what the fact is about (e.g. [\"Ana\", {\"name\": \"Ana's kids\", \"type\": \"group\"}]). The fact links to these in the fact graph, as an extracted fact does. Entities already in memory that the fact names are linked anyway."
+            },
+            "date": {
+                "type": "string",
+                "description": "Optional: when the fact happened or applies, as 2023, 2023-07 or 2023-07-08. Links the fact to that time period."
+            },
             "ccl": ccl_prop()
         }),
         &["fact_text"],

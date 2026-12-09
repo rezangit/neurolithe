@@ -234,6 +234,7 @@ impl QueryService {
             max_distance,
             with_distance: max_distance.is_some(),
             graph: req.graph,
+            graph_seed_hits: None,
         };
         let embedding = self.retrieval.embed(&req.query).await?;
         let mut hits = self.retrieval.facts(

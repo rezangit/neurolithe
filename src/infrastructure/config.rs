@@ -169,6 +169,15 @@ pub struct StoreConfig {
     /// replaces it (the pre-0.5 behaviour). `[stm]` only.
     #[serde(default)]
     pub merge_policy: Option<crate::domain::tuning::MergePolicy>,
+    /// `[stm] fact_questions` — ask the extractor for the questions each
+    /// fact answers and index them (default true). `[stm]` only.
+    #[serde(default)]
+    pub fact_questions: Option<bool>,
+    /// `[stm] extraction_known_entities` — entity names already in the store
+    /// shown to the extractor so it reuses them (default 20, 0 = none, at
+    /// most 100). `[stm]` only.
+    #[serde(default)]
+    pub extraction_known_entities: Option<usize>,
 }
 
 impl AppConfig {
@@ -191,6 +200,11 @@ impl AppConfig {
         crate::domain::tuning::Learning {
             context_turns: self.stm.extraction_context_turns.unwrap_or(d.context_turns),
             merge_policy: self.stm.merge_policy.unwrap_or(d.merge_policy),
+            questions: self.stm.fact_questions.unwrap_or(d.questions),
+            known_entities: self
+                .stm
+                .extraction_known_entities
+                .unwrap_or(d.known_entities),
         }
     }
 }
@@ -779,6 +793,15 @@ impl AppConfig {
             problems.push(format!(
                 "stm.extraction_context_turns must be from 0 to {} (got {n})",
                 crate::domain::tuning::MAX_CONTEXT_TURNS
+            ));
+        }
+
+        if let Some(n) = self.stm.extraction_known_entities
+            && n > crate::domain::tuning::MAX_KNOWN_ENTITIES
+        {
+            problems.push(format!(
+                "stm.extraction_known_entities must be from 0 to {} (got {n})",
+                crate::domain::tuning::MAX_KNOWN_ENTITIES
             ));
         }
 

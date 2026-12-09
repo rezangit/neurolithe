@@ -3,6 +3,66 @@
 All notable changes to NeuroLithe are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.8.0] — 2026-12-08
+
+The fact graph connects: facts about the same person, group or place land
+on one node, and a question about a family reaches facts about its members.
+Existing MCP calls keep working: new arguments and config keys are optional,
+and connections only gain an optional `label`.
+
+### Added
+
+- **Known entities in extraction.** The extractor is shown up to
+  `[stm] extraction_known_entities` (default 20, max 100, 0 = off) entity
+  names already stored, those the turn plausibly names first, then the most
+  connected, and told to reuse a listed name. Key folding stays as a second
+  line of defence.
+- **Groups.** A new entity type `group`. A group that belongs to someone
+  links to its wider group ("Ana's younger kids" → "Ana's kids" → "Ana's
+  family" → Ana); the graph leg crosses group links (not the owner link),
+  so a question about Ana's family reaches facts about her kids. Links are
+  made only by possessive owner, so two people's kids never share a node.
+- **Fixed relations.** An edge's relation is one of about, did, attended,
+  visited, made, owns, likes, dislikes, plans, located_in, member_of,
+  works_at, with, related_to (plus `during` and `tagged`); the extractor's
+  own wording is kept as the edge `label`, also returned on connections.
+- `store_memory` takes optional `entities` (names or `{name, type}`) and
+  `date` (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), and links to stored entities
+  whose every name word its text contains (no model call).
+- `[stm] fact_questions` (default true). Off: the extractor is not asked
+  for questions, the fact alone is embedded, the questions index stays
+  empty and `neurolithe enrich` does nothing.
+- `neurolithe eval`: per-group scores (a question's optional `group`), the
+  graph's shape, extractor input size, and modes seeding the graph leg from
+  the top 3 and 10 hits. The labelled set gains a fourth conversation
+  (family lists, a group vs its member, past dates said on Friday and on a
+  weekend).
+
+### Changed
+
+- Only real things become entity nodes: no picture descriptions, abstract
+  phrases ("family time") or restatements, in the prompt and in code.
+- The extractor is told that the person being told is not a participant
+  unless the message says so.
+- A relative time phrase the turn and its context never said is not
+  anchored (the fact keeps no dates rather than wrong ones).
+
+### Fixed
+
+- "This past weekend", "past week" and other "past" phrases resolve
+  backwards: said on Friday 2023-10-20, "this past weekend" is 2023-10-14
+  to 15 (it was 21 to 22). No past phrase resolves to a range after the day
+  it was said.
+
+### Migration
+
+- STM schema v7 runs on open, without model calls: it removes entity nodes
+  that are not real things (with their edges), maps relations to the fixed
+  set keeping the old text as the label, removes duplicate edges, and adds
+  group links for possessive groups. Facts are untouched. Reuse of known
+  names and the stricter entity rules apply to facts extracted from now on;
+  re-ingest to apply them to old dialogue.
+
 ## [0.7.0] — 2026-12-08
 
 Facts are linked to what they are about, and recall can follow those links.

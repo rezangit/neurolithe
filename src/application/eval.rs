@@ -84,6 +84,7 @@ impl FixtureFact {
                 .filter_map(|e| {
                     let name = e.first()?.clone();
                     Some(ExtractedRelationship {
+                        label: None,
                         target_entity: name,
                         relation: e.get(2).cloned().unwrap_or_else(|| "mentions".into()),
                         ccl: REALITY_CCL.into(),
@@ -102,6 +103,10 @@ impl FixtureFact {
 pub struct Question {
     pub q: String,
     pub evidence: Vec<String>,
+    /// A label for reporting this question's kind on its own as well as in
+    /// the totals ("group-list", "past-date"…).
+    #[serde(default)]
+    pub group: Option<String>,
 }
 
 impl EvalSet {
@@ -227,13 +232,27 @@ impl Embedder for Counting {
 struct CountingChat {
     inner: Arc<dyn ChatModel>,
     calls: AtomicUsize,
+    /// Characters of extractor input (the user message; the system prompt
+    /// is constant and reported apart).
+    input_chars: AtomicUsize,
+    extractions: AtomicUsize,
 }
 
 #[async_trait::async_trait]
 impl ChatModel for CountingChat {
     async fn extract_facts(&self, d: &str, c: &[CclDefinition]) -> Result<Vec<ExtractedFact>> {
+        self.extract_facts_with(d, c, &Default::default()).await
+    }
+    async fn extract_facts_with(
+        &self,
+        d: &str,
+        c: &[CclDefinition],
+        o: &crate::domain::ports::ExtractionOptions,
+    ) -> Result<Vec<ExtractedFact>> {
         self.calls.fetch_add(1, Ordering::Relaxed);
-        self.inner.extract_facts(d, c).await
+        self.extractions.fetch_add(1, Ordering::Relaxed);
+        self.input_chars.fetch_add(d.len(), Ordering::Relaxed);
+        self.inner.extract_facts_with(d, c, o).await
     }
     async fn generate_ccl_description(&self, n: &str, c: &str) -> Result<String> {
         self.calls.fetch_add(1, Ordering::Relaxed);
@@ -294,6 +313,10 @@ pub struct EvalReport {
     pub embedding_calls: usize,
     pub entities: usize,
     pub edges: usize,
+    /// The fact graph's shape after ingest.
+    pub shape: crate::domain::ports::GraphShape,
+    /// Average characters of extractor input (user message) per call.
+    pub input_chars_per_extraction: f64,
     /// Average questions per fact.
     pub questions_per_fact: f64,
     /// Distinct questions written for three or more facts (too generic).
@@ -303,6 +326,58 @@ pub struct EvalReport {
 }
 
 const TENANT: &str = "eval";
+
+/// One question's run: its group, text, labelled turns and the turns of its
+/// hits, best first.
+type QuestionResult = (Option<String>, String, Vec<String>, Vec<Option<String>>);
+
+/// Coverage at each of `ks` over `results` (group, question, wanted turns,
+/// hit turns best first), and what was missed at `k_max`.
+fn score<'a>(
+    ks: &[usize],
+    k_max: usize,
+    results: impl Iterator<Item = &'a QuestionResult>,
+) -> (Vec<Coverage>, Misses) {
+    let mut cov: Vec<Coverage> = ks
+        .iter()
+        .map(|&k| Coverage {
+            k,
+            evidence_found: 0,
+            evidence_total: 0,
+            complete: 0,
+            questions: 0,
+            multi_complete: 0,
+            multi_questions: 0,
+        })
+        .collect();
+    let mut misses = Vec::new();
+    for (_, q, wanted, hit_turns) in results {
+        for cv in cov.iter_mut() {
+            let top: BTreeSet<&String> = hit_turns.iter().take(cv.k).flatten().collect();
+            let found = wanted.iter().filter(|w| top.contains(w)).count();
+            cv.evidence_found += found;
+            cv.evidence_total += wanted.len();
+            cv.questions += 1;
+            let complete = found == wanted.len();
+            cv.complete += usize::from(complete);
+            if wanted.len() > 1 {
+                cv.multi_questions += 1;
+                cv.multi_complete += usize::from(complete);
+            }
+            if cv.k == k_max && !complete {
+                misses.push((
+                    q.clone(),
+                    wanted
+                        .iter()
+                        .filter(|w| !top.contains(w))
+                        .cloned()
+                        .collect(),
+                ));
+            }
+        }
+    }
+    (cov, misses)
+}
 
 /// Ingest `set` into a fresh in-memory store and score each variant.
 /// `chat = None` uses the set's own facts.
@@ -326,6 +401,8 @@ pub async fn run_eval(
     let chat = Arc::new(CountingChat {
         inner: chat.unwrap_or_else(|| Arc::new(FixtureExtractor::new(set))),
         calls: AtomicUsize::new(0),
+        input_chars: AtomicUsize::new(0),
+        extractions: AtomicUsize::new(0),
     });
     let mut worker = crate::application::sleep::SleepWorker::new(
         repo.clone(),
@@ -335,7 +412,7 @@ pub async fn run_eval(
         1.0,
         ConflictResolver::from_thresholds(&cfg.thresholds),
     );
-    worker.set_merge_policy(cfg.learning.merge_policy);
+    worker.set_learning(cfg.learning);
     let tenant = TenantId(TENANT.into());
 
     // Ingest, remembering which turn each episode is.
@@ -393,25 +470,16 @@ pub async fn run_eval(
         })
         .collect();
     let stats = repo.graph_stats(&tenant)?;
+    let shape = repo.graph_shape(&tenant)?;
+    let input_chars_per_extraction = chat.input_chars.load(Ordering::Relaxed) as f64
+        / chat.extractions.load(Ordering::Relaxed).max(1) as f64;
     let (questions_per_fact, shared_questions) = question_stats(&repo.export_tenant(&tenant)?);
 
     let k_max = cfg.ks.iter().copied().max().unwrap_or(10);
     let mut modes = Vec::new();
     for (name, opts) in &cfg.modes {
-        let mut cov: Vec<Coverage> = cfg
-            .ks
-            .iter()
-            .map(|&k| Coverage {
-                k,
-                evidence_found: 0,
-                evidence_total: 0,
-                complete: 0,
-                questions: 0,
-                multi_complete: 0,
-                multi_questions: 0,
-            })
-            .collect();
-        let mut misses = Vec::new();
+        // Each question's labelled turns and the turns of its hits.
+        let mut results: Vec<QuestionResult> = Vec::new();
         for c in &set.conversations {
             for q in &c.questions {
                 let emb = embedder.inner.embed_text(&q.q).await?;
@@ -424,38 +492,25 @@ pub async fn run_eval(
                     k_max,
                     opts,
                 )?;
-                let hit_turns: Vec<Option<&String>> =
-                    hits.iter().map(|h| fact_turn.get(&h.fact)).collect();
-                let wanted: Vec<String> =
-                    q.evidence.iter().map(|e| format!("{}/{e}", c.id)).collect();
-                for cv in cov.iter_mut() {
-                    let top: BTreeSet<&String> =
-                        hit_turns.iter().take(cv.k).flatten().copied().collect();
-                    let found = wanted.iter().filter(|w| top.contains(w)).count();
-                    cv.evidence_found += found;
-                    cv.evidence_total += wanted.len();
-                    cv.questions += 1;
-                    let complete = found == wanted.len();
-                    cv.complete += usize::from(complete);
-                    if wanted.len() > 1 {
-                        cv.multi_questions += 1;
-                        cv.multi_complete += usize::from(complete);
-                    }
-                    if cv.k == k_max && !complete {
-                        let top_all: BTreeSet<&String> = top;
-                        misses.push((
-                            q.q.clone(),
-                            wanted
-                                .iter()
-                                .filter(|w| !top_all.contains(w))
-                                .cloned()
-                                .collect(),
-                        ));
-                    }
-                }
+                let hit_turns = hits
+                    .iter()
+                    .map(|h| fact_turn.get(&h.fact).cloned())
+                    .collect();
+                let wanted = q.evidence.iter().map(|e| format!("{}/{e}", c.id)).collect();
+                results.push((q.group.clone(), q.q.clone(), wanted, hit_turns));
             }
         }
+        let (cov, misses) = score(&cfg.ks, k_max, results.iter());
         modes.push((name.clone(), cov, misses));
+        let groups: BTreeSet<&String> = results.iter().filter_map(|r| r.0.as_ref()).collect();
+        for g in groups {
+            let (cov, misses) = score(
+                &cfg.ks,
+                k_max,
+                results.iter().filter(|r| r.0.as_ref() == Some(g)),
+            );
+            modes.push((format!("{name} — {g} only"), cov, misses));
+        }
     }
 
     Ok(EvalReport {
@@ -467,6 +522,8 @@ pub async fn run_eval(
         embedding_calls,
         entities: stats.0,
         edges: stats.1,
+        shape,
+        input_chars_per_extraction,
         questions_per_fact,
         shared_questions,
         modes,
@@ -529,6 +586,19 @@ impl EvalReport {
             self.questions_per_fact,
             self.shared_questions
         );
+        out.push_str(&format!(
+            "Graph: {} entity node(s) ({} with one edge), {} period node(s), {} edge(s), {} \
+             relation name(s), {} group link(s); extractor input {:.0} chars (~{:.0} tokens) per \
+             call\n",
+            self.shape.entity_nodes,
+            self.shape.single_edge_entities,
+            self.shape.period_nodes,
+            self.shape.edges,
+            self.shape.relation_names,
+            self.shape.group_edges,
+            self.input_chars_per_extraction,
+            self.input_chars_per_extraction / 4.0
+        ));
         for (name, cov, misses) in &self.modes {
             out.push_str(&format!("\n{name}\n"));
             out.push_str("   k  evidence turns      all evidence    multi-turn all\n");

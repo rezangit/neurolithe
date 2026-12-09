@@ -21,6 +21,8 @@ pub const MAX_TAGS: usize = 64;
 /// Most questions `store_memory` accepts for one fact (only the first
 /// [`crate::domain::fact_key::MAX_QUESTIONS`] are kept).
 pub const MAX_QUESTIONS: usize = 16;
+/// Most entities one `store_memory` call may link.
+pub const MAX_ENTITIES: usize = 16;
 /// Most layers in a `ccl_filter`.
 pub const MAX_CCL_FILTER: usize = 32;
 

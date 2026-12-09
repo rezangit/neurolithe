@@ -126,6 +126,19 @@ through the graph ranks below a fact either other list ranks first: one
 wrong link can't put a fact on top. `query_memory`'s `graph` argument turns
 the list off (or on) for one call.
 
+Only real things become entity nodes: a person, a group of people, a place,
+an organization, an activity, a topic, a named event or a specific thing,
+never a picture description or an abstract phrase ("family time"). A group
+that belongs to someone links to its wider group ("Ana's younger kids" →
+"Ana's kids" → "Ana's family"), and the graph list crosses those links, so a
+question about Ana's family reaches facts about her kids; it does not cross
+the link from "Ana's family" to "Ana", and two people's kids never share a
+node. Relations are one of a fixed set (about, did, attended, visited, made,
+owns, likes, dislikes, plans, located_in, member_of, works_at, with,
+related_to; `during` for periods, `tagged` for document tags); the
+extractor's own wording is kept as the edge's `label` and returned on
+connections.
+
 To measure a change on your own data, `neurolithe eval <set.json>` ingests a
 labelled set of conversations (see `eval/retrieval.json`) into a temporary
 store and reports how many of each question's evidence turns appear in the
@@ -152,12 +165,25 @@ here. When it is set, every hit reports its `distance`.
 [stm]
 extraction_context_turns = 4  # earlier turns of the session shown to the fact extractor (0–20)
 merge_policy = "refine"       # or "replace"
+fact_questions = true         # ask the extractor for the questions each fact answers
+extraction_known_entities = 20  # entity names already stored shown to the extractor (0–100)
 ```
 
 The fact extractor reads each new turn with the date it was said
 (`push_dialogue`'s `timestamp`, else today) and the session's previous
 `extraction_context_turns` turns, so it can resolve "she", "there" and "last
 Saturday". Facts still come from the new turn only.
+
+It is also shown up to `extraction_known_entities` entity names already in
+the workspace (those the turn plausibly names, then the most connected) and
+told to reuse a listed name when it means the same thing, so facts about
+the same person, group or place land on one node. Each listed name costs a
+few input tokens per call; 0 turns the list off.
+
+`fact_questions = false` stops asking the extractor for the questions each
+fact answers: the fact alone is embedded, its `questions` index column stays
+empty, and `neurolithe enrich` does nothing. Questions already stored are
+kept.
 
 `merge_policy` decides what happens when a new fact is close enough to an
 existing one to refine it (see `accommodation_threshold` below). With

@@ -128,6 +128,7 @@ pub fn link_document(
                 tenant,
                 fact_id,
                 &crate::domain::ports::EntityLink {
+                    label: None,
                     name,
                     entity_type: "topic",
                     relation: "tagged".into(),

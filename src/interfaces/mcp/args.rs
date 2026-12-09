@@ -100,6 +100,66 @@ impl<'a> Args<'a> {
         }
     }
 
+    /// A list of entities: each a name string, or `{"name", "type"}`.
+    pub fn entity_list(
+        &self,
+        name: &str,
+        max_items: usize,
+    ) -> ArgResult<Vec<(String, Option<String>)>> {
+        let bad =
+            || format!("'{name}' must be an array of names or {{\"name\", \"type\"}} objects");
+        match self.get(name) {
+            None => Ok(Vec::new()),
+            Some(Value::Array(items)) => {
+                if items.len() > max_items {
+                    return Err(format!("'{name}' has too many items (max {max_items})"));
+                }
+                items
+                    .iter()
+                    .map(|v| {
+                        let (n, t) = match v {
+                            Value::String(s) => (s.as_str(), None),
+                            Value::Object(o) => (
+                                o.get("name").and_then(Value::as_str).ok_or_else(bad)?,
+                                match o.get("type") {
+                                    None | Some(Value::Null) => None,
+                                    Some(Value::String(t)) => Some(t.clone()),
+                                    Some(_) => return Err(bad()),
+                                },
+                            ),
+                            _ => return Err(bad()),
+                        };
+                        if n.trim().is_empty() || n.len() > MAX_ID_BYTES {
+                            return Err(format!("an item of '{name}' is empty or too long"));
+                        }
+                        Ok((n.to_string(), t))
+                    })
+                    .collect()
+            }
+            Some(_) => Err(bad()),
+        }
+    }
+
+    /// An optional `YYYY`, `YYYY-MM` or `YYYY-MM-DD` date, as the inclusive
+    /// `YYYY-MM-DD` range it covers.
+    pub fn opt_period(&self, name: &str) -> ArgResult<Option<(String, String)>> {
+        use crate::domain::when::normalize_edge_date;
+        match self.get(name) {
+            None => Ok(None),
+            Some(Value::String(s)) if matches!(s.trim().len(), 4 | 7 | 10) => {
+                match (normalize_edge_date(s, false), normalize_edge_date(s, true)) {
+                    (Some(a), Some(b)) => Ok(Some((a, b))),
+                    _ => Err(format!(
+                        "'{name}' must be a date: 2023, 2023-07 or 2023-07-08"
+                    )),
+                }
+            }
+            Some(_) => Err(format!(
+                "'{name}' must be a date: 2023, 2023-07 or 2023-07-08"
+            )),
+        }
+    }
+
     /// An optional `YYYY-MM-DD[...]` date string.
     pub fn opt_date(&self, name: &str) -> ArgResult<Option<&'a str>> {
         match self.get(name) {

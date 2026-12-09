@@ -415,4 +415,29 @@ fn query_memory_returns_dialogue_documents_and_respects_cutoff() {
     }
     let bad = h.call("query_memory", json!({"query": "x", "graph": "yes"}));
     assert!(bad.is_error, "a non-boolean graph is rejected");
+    // `store_memory` takes optional entities (names or {name, type}) and a
+    // date (year, month or day).
+    let ok = h.call(
+        "store_memory",
+        json!({"fact_text": "Ana's kids won a ribbon",
+               "entities": ["county fair", {"name": "Ana's kids", "type": "group"}],
+               "date": "2023-10"}),
+    );
+    assert!(!ok.is_error, "entities and a month date are accepted");
+    for (entities, date) in [
+        (json!([3]), json!("2023")),
+        (json!([{"type": "group"}]), json!("2023")),
+        (json!("Ana"), json!("2023")),
+        (json!(["Ana"]), json!("July")),
+        (json!(["Ana"]), json!("2023-7")),
+    ] {
+        let bad = h.call(
+            "store_memory",
+            json!({"fact_text": "x", "entities": entities, "date": date}),
+        );
+        assert!(
+            bad.is_error,
+            "entities {entities} / date {date} are rejected"
+        );
+    }
 }
