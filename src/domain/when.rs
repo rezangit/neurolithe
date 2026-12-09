@@ -417,10 +417,65 @@ pub fn resolve(phrase: &str, said: i64) -> Option<Span> {
         words.remove(0);
     }
     let d = said;
-    if let Some(span) = absolute(&words, d) {
+    // "this past weekend", "the past week": the hedge filter above drops
+    // "past", which would leave "this weekend" (the coming one).
+    let past = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|w| w == "past" || w == "previous");
+    if past {
+        if let Some(span) = past_span(&words, d) {
+            return Some(span);
+        }
+    }
+    let span = resolve_words(&words, d)?;
+    // A phrase that looks back never means a day after it was said.
+    let looks_back = past
+        || words
+            .iter()
+            .any(|w| matches!(*w, "last" | "ago" | "yesterday" | "earlier"));
+    if looks_back && span_end(&span) > d {
+        let start = span_start(&span);
+        return (start <= d).then_some(Span::Days(start, d));
+    }
+    Some(span)
+}
+
+/// "this past …" / "the past …" said on day `d`: the one that ended on or
+/// before `d`, or (week, month, year) the stretch up to `d`.
+fn past_span(words: &[&str], d: i64) -> Option<Span> {
+    let rest = match words {
+        ["this", rest @ ..] => rest,
+        rest => rest,
+    };
+    Some(match rest {
+        ["weekend"] => {
+            if weekday(d) == 6 {
+                // Said on the Sunday: the weekend that ends today.
+                Span::Days(d - 1, d)
+            } else {
+                weekend_before(d, 1)
+            }
+        }
+        ["week"] => Span::Days(d - 6, d),
+        ["month"] => Span::Days(d - 29, d),
+        ["year"] => Span::Days(d - 364, d),
+        [day] if weekday_named(day).is_some() => {
+            let target = weekday_named(day)?;
+            let back = (weekday(d) - target - 1).rem_euclid(7) + 1;
+            Span::Day(d - back)
+        }
+        [other] if season_named(other).is_some() || month_named(other).is_some() => {
+            return resolve_words(&["last", other], d);
+        }
+        _ => return None,
+    })
+}
+
+fn resolve_words(words: &[&str], d: i64) -> Option<Span> {
+    if let Some(span) = absolute(words, d) {
         return Some(span);
     }
-    let span = match words.as_slice() {
+    let span = match words {
         ["today"]
         | ["tonight"]
         | ["earlier", "today"]
@@ -591,6 +646,125 @@ mod tests {
         assert_eq!(weekday(parse_day("2023-07-17").unwrap()), 0, "a Monday");
         assert_eq!(parse_day("2023-02-30"), None);
         assert_eq!(parse_day("8 May 2023"), None);
+    }
+
+    /// Every weekday of the week of Monday 2023-10-16; the weekend before
+    /// it is 2023-10-14/15, the one at its end 2023-10-21/22.
+    const WEEK: [&str; 7] = [
+        "2023-10-16", // Mon
+        "2023-10-17",
+        "2023-10-18",
+        "2023-10-19",
+        "2023-10-20", // Fri
+        "2023-10-21", // Sat
+        "2023-10-22", // Sun
+    ];
+
+    #[test]
+    fn past_weekend_phrases_never_look_forward() {
+        for (i, day) in WEEK.iter().enumerate() {
+            let said = parse_day(day).unwrap();
+            for phrase in [
+                "this past weekend",
+                "the past weekend",
+                "past weekend",
+                "last weekend",
+                "over the past weekend",
+            ] {
+                let span = resolve(phrase, said).unwrap_or_else(|| panic!("{phrase} on {day}"));
+                assert!(
+                    span_end(&span) <= said,
+                    "{phrase} on {day}: {}",
+                    span.render()
+                );
+                let want = match (phrase, i) {
+                    // Said on the Sunday, "this past weekend" is the one
+                    // ending that day; "last weekend" the one before.
+                    (p, 6) if p.contains("past") => "2023-10-21 to 2023-10-22",
+                    (_, 6) => "2023-10-14 to 2023-10-15",
+                    _ => "2023-10-14 to 2023-10-15",
+                };
+                assert_eq!(span.render(), want, "{phrase} on {day}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_reported_case() {
+        // Friday 2023-10-20.
+        assert_eq!(
+            on("2023-10-20", "this past weekend").unwrap(),
+            "2023-10-14 to 2023-10-15"
+        );
+        let (fact, _) = anchor_fact("Ana went to a café.", "this past weekend", "2023-10-20");
+        assert!(fact.contains("= 2023-10-14 to 2023-10-15"), "{fact}");
+    }
+
+    #[test]
+    fn past_and_last_weekdays_are_before_the_day_said() {
+        for day in WEEK {
+            let said = parse_day(day).unwrap();
+            for name in ["monday", "friday", "saturday", "sunday", "fri", "sat"] {
+                for form in ["last", "this past", "past"] {
+                    let phrase = format!("{form} {name}");
+                    let span =
+                        resolve(&phrase, said).unwrap_or_else(|| panic!("{phrase} on {day}"));
+                    let end = span_end(&span);
+                    assert!(
+                        end < said && end >= said - 7,
+                        "{phrase} on {day}: {}",
+                        span.render()
+                    );
+                }
+            }
+        }
+        // Friday: "this past Saturday" is the 14th, "this past Friday" the 13th.
+        assert_eq!(
+            on("2023-10-20", "this past saturday").unwrap(),
+            "2023-10-14"
+        );
+        assert_eq!(on("2023-10-20", "this past friday").unwrap(), "2023-10-13");
+        // Sunday: "last Saturday" is the day before.
+        assert_eq!(on("2023-10-22", "last saturday").unwrap(), "2023-10-21");
+    }
+
+    #[test]
+    fn past_stretches_end_on_the_day_said() {
+        for day in WEEK {
+            let said = parse_day(day).unwrap();
+            for phrase in [
+                "this past week",
+                "the past week",
+                "the past month",
+                "the past year",
+                "earlier this week",
+                "earlier this month",
+                "last week",
+                "last month",
+                "yesterday",
+                "a few days ago",
+                "two weekends ago",
+                "this past summer",
+            ] {
+                let span = resolve(phrase, said).unwrap_or_else(|| panic!("{phrase} on {day}"));
+                assert!(
+                    span_end(&span) <= said,
+                    "{phrase} on {day}: {}",
+                    span.render()
+                );
+            }
+        }
+        // October: "this past summer" is the summer just gone.
+        assert_eq!(
+            on("2023-10-20", "this past summer").unwrap(),
+            on("2023-10-20", "last summer").unwrap()
+        );
+        // Forward phrases are untouched.
+        assert_eq!(
+            on("2023-10-20", "this weekend").unwrap(),
+            "2023-10-21 to 2023-10-22"
+        );
+        assert_eq!(on("2023-10-20", "next friday").unwrap(), "2023-10-27");
     }
 
     #[test]
