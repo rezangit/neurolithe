@@ -1,0 +1,750 @@
+{
+ "name": "maya-archive",
+ "spine": [
+  {
+   "path": "work",
+   "description": "Work, employer, projects, career, and colleagues.",
+   "examples": [
+    "employment contract or offer letter",
+    "payslip or pay statement",
+    "performance review",
+    "project notes from work",
+    "letter from an employer"
+   ]
+  },
+  {
+   "path": "learning",
+   "description": "Study, courses, skills, certifications, and reading.",
+   "examples": [
+    "course enrolment confirmation",
+    "certificate of completion",
+    "transcript of grades",
+    "tuition receipt",
+    "notes on a book"
+   ]
+  },
+  {
+   "path": "money",
+   "description": "Finances, banking, investing, tax, and statements.",
+   "examples": [
+    "bank account statement",
+    "credit card statement",
+    "investment or pension statement",
+    "income tax return or assessment",
+    "loan or mortgage statement"
+   ]
+  },
+  {
+   "path": "health",
+   "description": "Medical, dental, prescriptions, and wellness.",
+   "examples": [
+    "doctor or clinic visit summary",
+    "prescription or pharmacy receipt",
+    "lab test results",
+    "dental treatment invoice",
+    "hospital bill"
+   ]
+  },
+  {
+   "path": "home",
+   "description": "Residence, rent or mortgage, building, utilities, and repairs.",
+   "examples": [
+    "rental or tenancy agreement",
+    "electricity, gas or water bill",
+    "building or strata notice",
+    "repair or maintenance invoice for the home",
+    "property tax notice"
+   ]
+  },
+  {
+   "path": "vehicles",
+   "description": "Cars, registration, and maintenance.",
+   "examples": [
+    "vehicle registration or licence",
+    "car service or repair invoice",
+    "vehicle purchase or lease agreement",
+    "parking or traffic ticket",
+    "tire change receipt"
+   ]
+  },
+  {
+   "path": "insurance",
+   "description": "Insurance policies and claims.",
+   "examples": [
+    "insurance policy declaration",
+    "insurance renewal notice",
+    "insurance claim form",
+    "claim settlement letter",
+    "travel or life insurance certificate"
+   ]
+  },
+  {
+   "path": "family",
+   "description": "Family, relationships, children, and personal correspondence.",
+   "examples": [
+    "letter or card from a relative",
+    "school report for a child",
+    "daycare or school enrolment",
+    "wedding or birth announcement",
+    "family event plans"
+   ]
+  },
+  {
+   "path": "admin",
+   "description": "Government, legal, identity, accounts, and official letters.",
+   "examples": [
+    "passport or identity card",
+    "government benefit letter",
+    "census or survey letter",
+    "business registration",
+    "legal notice or contract"
+   ]
+  },
+  {
+   "path": "travel",
+   "description": "Trips, bookings, tickets, and itineraries.",
+   "examples": [
+    "flight booking confirmation",
+    "hotel reservation",
+    "train or bus ticket",
+    "travel itinerary",
+    "car rental agreement for a trip"
+   ]
+  }
+ ],
+ "documents": [
+  {
+   "id": "d001",
+   "text": "**Offer of Employment — Brightline Analytics**\n\n- **Issuer:** Brightline Analytics, 117 Main Street, Riverton, RV 1L7; phone 555-2037; email info1@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 49124-001; date of issue 2 March 2025\n\nMaya Lindqvist is offered the role of Data Analyst starting 3 March 2025, base salary 78,000 per year, three weeks' vacation, benefits after a 90-day probation period. Signed by the hiring manager.",
+   "branches": [
+    "work"
+   ]
+  },
+  {
+   "id": "d002",
+   "text": "**Pay Statement — Brightline Analytics, period ending 15 May 2025**\n\n- **Issuer:** Brightline Analytics, period ending 15 May 2025, 134 Elm Avenue, Riverton, RV 2L4; phone 555-2074; email info2@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 50035-002; date of issue 3 May 2025\n\nGross pay 3,250.00; income tax 612.40; pension contribution 162.50; employment insurance 52.00; net pay 2,423.10. Year-to-date gross 29,250.00.",
+   "branches": [
+    "work",
+    "money"
+   ]
+  },
+  {
+   "id": "d003",
+   "text": "**Annual Performance Review 2025**\n\n- **Issuer:** the issuer, 151 Station Square, Riverton, RV 3L1; phone 555-2111; email info3@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 50946-003; date of issue 4 July 2025\n\nManager feedback for Maya Lindqvist: strong delivery on the churn dashboard, mentoring two new hires; goals for next year include leading the forecasting project. Rating: exceeds expectations.",
+   "branches": [
+    "work"
+   ]
+  },
+  {
+   "id": "d004",
+   "text": "Meeting notes: quarterly planning for the Harbor project. Decisions: move the data warehouse migration to Q3, hire a second engineer, weekly status on Thursdays. Action items for Maya: draft the migration plan.",
+   "branches": [
+    "work"
+   ]
+  },
+  {
+   "id": "d005",
+   "text": "**Record of Employment — Coastal Freight Ltd.**\n\n- **Issuer:** Coastal Freight Ltd., 185 King Street, Riverton, RV 5L5; phone 555-2185; email info5@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 52768-005; date of issue 6 November 2025\n\nLast day worked 28 February 2025, reason: quit. Insurable hours 1,820, insurable earnings 54,600. Issued to Maya Lindqvist.",
+   "branches": [
+    "work",
+    "admin"
+   ]
+  },
+  {
+   "id": "d006",
+   "text": "**Reference letter** from Tom Okafor, team lead at Coastal Freight, describing Maya as a reliable analyst who automated the monthly shipping reports.\n\n- **Issuer:** the issuer, 202 Market Lane, Riverton, RV 6L2; phone 555-2222; email info6@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 53679-006; date of issue 7 January 2025\n\n**Reference letter** from Tom Okafor, team lead at Coastal Freight, describing Maya as a reliable analyst who automated the monthly shipping reports.",
+   "branches": [
+    "work"
+   ]
+  },
+  {
+   "id": "d007",
+   "text": "**Enrolment Confirmation — Riverton Community College**\n\n- **Issuer:** Riverton Community College, 219 Pine Crescent, Riverton, RV 7L9; phone 555-2259; email info7@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 54590-007; date of issue 8 March 2025\n\nCourse: Introduction to Machine Learning (CS-210), evenings, 15 September to 8 December 2025. Tuition 640.00 paid by credit card.",
+   "branches": [
+    "learning"
+   ]
+  },
+  {
+   "id": "d008",
+   "text": "**Certificate of Completion** — Maya Lindqvist has completed 'Advanced SQL for Analysts' (24 hours) offered online by Dataworks Academy, issued 12 June 2025.\n\n- **Issuer:** Maya Lindqvist has completed 'Advanced SQL for Analysts' (24 hours) offered online by Dataworks Academy, issued 12 June 2025., 236 Bay Street, Riverton, RV 8L6; phone 555-2296; email info8@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 55501-008; date of issue 9 May 2025\n\n**Certificate of Completion** — Maya Lindqvist has completed 'Advanced SQL for Analysts' (24 hours) offered online by Dataworks Academy, issued 12 June 2025.",
+   "branches": [
+    "learning"
+   ]
+  },
+  {
+   "id": "d009",
+   "text": "Official transcript, Riverton University, Bachelor of Science in Statistics: GPA 3.6, courses include probability, regression, time series and survey methods. Degree conferred 2019.",
+   "branches": [
+    "learning"
+   ]
+  },
+  {
+   "id": "d010",
+   "text": "Reading notes on 'Thinking in Systems': feedback loops, stocks and flows, leverage points; ideas to apply when planning the household budget.",
+   "branches": [
+    "learning"
+   ]
+  },
+  {
+   "id": "d011",
+   "text": "**Tuition fee receipt (T2202)** — Riverton Community College, eligible tuition fees 640.00 for 2025, months part-time 4.\n\n- **Issuer:** Riverton Community College, eligible tuition fees 640.00 for 2025, months part-time 4., 287 Main Street, Riverton, RV 2L7; phone 555-2407; email info11@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 58234-011; date of issue 12 November 2025\n\n**Tuition fee receipt (T2202)** — Riverton Community College, eligible tuition fees 640.00 for 2025, months part-time 4.",
+   "branches": [
+    "learning",
+    "money"
+   ]
+  },
+  {
+   "id": "d012",
+   "text": "Spanish language course, level A2, weekly lessons at the Lingua Centre; attendance record and teacher comments: good progress in listening, needs practice with past tenses.",
+   "branches": [
+    "learning"
+   ]
+  },
+  {
+   "id": "d013",
+   "text": "**Monthly Statement — Northern Savings Bank, chequing account**\n\n- **Issuer:** Northern Savings Bank, chequing account, 321 Station Square, Riverton, RV 4L1; phone 555-2481; email info13@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 60056-013; date of issue 14 March 2025\n\nOpening balance 4,210.55; deposits 3,980.00 (payroll); withdrawals 3,512.20 including rent, groceries and card payments; closing balance 4,678.35.",
+   "branches": [
+    "money"
+   ]
+  },
+  {
+   "id": "d014",
+   "text": "**Credit Card Statement — Maple Rewards Visa**\n\n- **Issuer:** Maple Rewards Visa, 338 Lakeview Drive, Riverton, RV 5L8; phone 555-2518; email info14@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 60967-014; date of issue 15 May 2025\n\nStatement date 20 April 2025, new balance 1,284.67, minimum payment 25.00 due 15 May. Purchases at grocery stores, a gas station and an online bookshop.",
+   "branches": [
+    "money"
+   ]
+  },
+  {
+   "id": "d015",
+   "text": "**Annual Pension Statement — Summit Group Retirement Plan**\n\n- **Issuer:** Summit Group Retirement Plan, 355 King Street, Riverton, RV 6L5; phone 555-2555; email info15@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 61878-015; date of issue 16 July 2025\n\nMember: Maya Lindqvist. Employee contributions 1,950.00, employer match 1,950.00, investment return 6.2%, total balance 18,402.11 as of 31 December 2024.",
+   "branches": [
+    "money"
+   ]
+  },
+  {
+   "id": "d016",
+   "text": "**Notice of Assessment 2024 — Revenue Agency**\n\n- **Issuer:** Revenue Agency, 372 Market Lane, Riverton, RV 7L2; phone 555-2592; email info16@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 62789-016; date of issue 17 September 2025\n\nTotal income 71,300; tax deducted 13,880; refund 642.18 deposited to the bank account on file. RRSP deduction limit for 2025: 12,834.",
+   "branches": [
+    "money",
+    "admin"
+   ]
+  },
+  {
+   "id": "d017",
+   "text": "**Investment account statement — Clearwater Brokerage TFSA**\n\n- **Issuer:** Clearwater Brokerage TFSA, 389 Pine Crescent, Riverton, RV 8L9; phone 555-2629; email info17@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 63700-017; date of issue 18 November 2025\n\nHoldings: index ETFs and a bond fund; market value 22,515.30; contributions this year 3,000.00; unrealized gain 1,104.80.",
+   "branches": [
+    "money"
+   ]
+  },
+  {
+   "id": "d018",
+   "text": "**Mortgage pre-approval** from Northern Savings Bank: up to 450,000 at 4.79% fixed for 5 years, valid 120 days, subject to property appraisal.\n\n- **Issuer:** the issuer, 406 Bay Street, Riverton, RV 0L6; phone 555-2666; email info18@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 64611-018; date of issue 19 January 2025\n\n**Mortgage pre-approval** from Northern Savings Bank: up to 450,000 at 4.79% fixed for 5 years, valid 120 days, subject to property appraisal.",
+   "branches": [
+    "money",
+    "home"
+   ]
+  },
+  {
+   "id": "d019",
+   "text": "Education savings plan application for Leo Lindqvist (child), opened at Northern Savings Bank with a 500.00 initial deposit; government grant to be requested.",
+   "branches": [
+    "money",
+    "family"
+   ]
+  },
+  {
+   "id": "d020",
+   "text": "**Personal loan agreement** — Northern Savings Bank lends 8,000.00 to Maya Lindqvist at 7.5% over 36 months; monthly payment 248.86.\n\n- **Issuer:** Northern Savings Bank lends 8,000.00 to Maya Lindqvist at 7.5% over 36 months; monthly payment 248.86., 440 Harbour Road, Riverton, RV 2L0; phone 555-2740; email info20@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 66433-020; date of issue 21 May 2025\n\n**Personal loan agreement** — Northern Savings Bank lends 8,000.00 to Maya Lindqvist at 7.5% over 36 months; monthly payment 248.86.",
+   "branches": [
+    "money"
+   ]
+  },
+  {
+   "id": "d021",
+   "text": "**Clinic Visit Summary — Riverside Family Practice**\n\n- **Issuer:** Riverside Family Practice, 457 Main Street, Riverton, RV 3L7; phone 555-2777; email info21@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 67344-021; date of issue 22 July 2025\n\nPatient: Maya Lindqvist. Reason: persistent cough for three weeks. Assessment: post-viral cough, no signs of pneumonia. Plan: inhaler as needed, follow up in two weeks if no improvement.",
+   "branches": [
+    "health"
+   ]
+  },
+  {
+   "id": "d022",
+   "text": "**Receipt — Harbor Pharmacy**\n\n- **Issuer:** Harbor Pharmacy, 474 Elm Avenue, Riverton, RV 4L4; phone 555-2814; email info22@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 68255-022; date of issue 23 September 2025\n\nPrescription: amoxicillin 500 mg, 21 capsules; dispensing fee 11.99; drug cost 9.45; paid by debit. Patient Leo Lindqvist.",
+   "branches": [
+    "health"
+   ]
+  },
+  {
+   "id": "d023",
+   "text": "**Laboratory Report — Coastline Medical Labs**\n\n- **Issuer:** Coastline Medical Labs, 491 Station Square, Riverton, RV 5L1; phone 555-2851; email info23@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 69166-023; date of issue 24 November 2025\n\nComplete blood count and lipid panel for Maya Lindqvist: LDL cholesterol 3.1 mmol/L (slightly high), other values within normal range.",
+   "branches": [
+    "health"
+   ]
+  },
+  {
+   "id": "d024",
+   "text": "**Invoice — Bright Smile Dental**\n\n- **Issuer:** Bright Smile Dental, 508 Lakeview Drive, Riverton, RV 6L8; phone 555-2888; email info24@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 70077-024; date of issue 25 January 2025\n\nCleaning, scaling and two bitewing X-rays for Maya Lindqvist; total 312.00; insurance portion 249.60; patient paid 62.40.",
+   "branches": [
+    "health"
+   ]
+  },
+  {
+   "id": "d025",
+   "text": "**Ambulance Service Invoice — Provincial Emergency Health Services**\n\n- **Issuer:** Provincial Emergency Health Services, 525 King Street, Riverton, RV 7L5; phone 555-2925; email info25@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 70988-025; date of issue 26 March 2025\n\nTransport from home to Riverton General Hospital on 9 January 2025; patient fee 80.00, due within 30 days.",
+   "branches": [
+    "health"
+   ]
+  },
+  {
+   "id": "d026",
+   "text": "**Hospital Bill — Riverton General Hospital**\n\n- **Issuer:** Riverton General Hospital, 542 Market Lane, Riverton, RV 8L2; phone 555-2962; email info26@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 71899-026; date of issue 27 May 2025\n\nEmergency department visit, non-resident rate not applicable; charge for crutches 45.00; patient Maya Lindqvist.",
+   "branches": [
+    "health"
+   ]
+  },
+  {
+   "id": "d027",
+   "text": "**Physiotherapy treatment plan** — Lakeside Physio: six sessions for a sprained ankle, home exercises for balance and strength, reassessment after three weeks.\n\n- **Issuer:** Lakeside Physio: six sessions for a sprained ankle, home exercises for balance and strength, reassessment after three weeks., 559 Pine Crescent, Riverton, RV 0L9; phone 555-2999; email info27@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 72810-027; date of issue 28 July 2025\n\n**Physiotherapy treatment plan** — Lakeside Physio: six sessions for a sprained ankle, home exercises for balance and strength, reassessment after three weeks.",
+   "branches": [
+    "health"
+   ]
+  },
+  {
+   "id": "d028",
+   "text": "Eye exam results from ClearView Optometry: mild myopia in both eyes, new glasses prescription, next exam in two years.",
+   "branches": [
+    "health"
+   ]
+  },
+  {
+   "id": "d029",
+   "text": "**Vaccination record** for Leo Lindqvist: measles, mumps and rubella second dose given 4 April 2025 at the Riverton public health unit.\n\n- **Issuer:** the issuer, 593 Hillside Road, Riverton, RV 2L3; phone 555-3073; email info29@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 74632-029; date of issue 2 November 2025\n\n**Vaccination record** for Leo Lindqvist: measles, mumps and rubella second dose given 4 April 2025 at the Riverton public health unit.",
+   "branches": [
+    "health",
+    "family"
+   ]
+  },
+  {
+   "id": "d030",
+   "text": "**Prenatal screening report — GenetiCare Labs**\n\n- **Issuer:** GenetiCare Labs, 610 Harbour Road, Riverton, RV 3L0; phone 555-3110; email info30@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 75543-030; date of issue 3 January 2025\n\nNon-invasive prenatal test for Maya Lindqvist: low risk for the screened conditions; results reviewed with the midwife.",
+   "branches": [
+    "health"
+   ]
+  },
+  {
+   "id": "d031",
+   "text": "**Residential Tenancy Agreement**\n\n- **Issuer:** the issuer, 627 Main Street, Riverton, RV 4L7; phone 555-3147; email info31@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 76454-031; date of issue 4 March 2025\n\nLandlord: Parkview Rentals Ltd. Tenant: Maya Lindqvist. Unit 4B, 88 Cedar Street, Riverton. Monthly rent 2,150.00, security deposit 1,075.00, fixed term ending 31 July 2026.",
+   "branches": [
+    "home"
+   ]
+  },
+  {
+   "id": "d032",
+   "text": "**Electricity Bill — Riverton Hydro**\n\n- **Issuer:** Riverton Hydro, 644 Elm Avenue, Riverton, RV 5L4; phone 555-3184; email info32@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 77365-032; date of issue 5 May 2025\n\nAccount for 88 Cedar Street, unit 4B; billing period 61 days; consumption 612 kWh; amount due 118.44 by 22 May.",
+   "branches": [
+    "home"
+   ]
+  },
+  {
+   "id": "d033",
+   "text": "**Building notice — Parkview Rentals**\n\n- **Issuer:** Parkview Rentals, 661 Station Square, Riverton, RV 6L1; phone 555-3221; email info33@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 78276-033; date of issue 6 July 2025\n\nWater will be shut off on Tuesday 10–14 for pipe repairs; elevator maintenance scheduled next week; please move bicycles from the hallway.",
+   "branches": [
+    "home"
+   ]
+  },
+  {
+   "id": "d034",
+   "text": "**Invoice — QuickFix Plumbing**\n\n- **Issuer:** QuickFix Plumbing, 678 Lakeview Drive, Riverton, RV 7L8; phone 555-3258; email info34@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 79187-034; date of issue 7 September 2025\n\nReplaced kitchen faucet and cleared bathroom drain at 88 Cedar Street; parts 142.00, labour 180.00, total with tax 361.64.",
+   "branches": [
+    "home"
+   ]
+  },
+  {
+   "id": "d035",
+   "text": "**Property Tax Notice — City of Riverton**\n\n- **Issuer:** City of Riverton, 695 King Street, Riverton, RV 8L5; phone 555-3295; email info35@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 80098-035; date of issue 8 November 2025\n\nRoll number 0042-118; assessed value 612,000; total taxes 2,894.55 due 2 July; homeowner grant may reduce the amount.",
+   "branches": [
+    "home",
+    "money"
+   ]
+  },
+  {
+   "id": "d036",
+   "text": "**Move-in condition inspection report** for unit 4B: minor scratches on the living room floor, one cracked bathroom tile, all appliances working; signed by tenant and landlord.\n\n- **Issuer:** the issuer, 712 Market Lane, Riverton, RV 0L2; phone 555-3332; email info36@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 81009-036; date of issue 9 January 2025\n\n**Move-in condition inspection report** for unit 4B: minor scratches on the living room floor, one cracked bathroom tile, all appliances working; signed by tenant and landlord.",
+   "branches": [
+    "home"
+   ]
+  },
+  {
+   "id": "d037",
+   "text": "Internet service agreement with Swiftlink: 500 Mbps plan at 75.00 per month for 24 months, router rental included, installed at 88 Cedar Street.",
+   "branches": [
+    "home"
+   ]
+  },
+  {
+   "id": "d038",
+   "text": "**Security deposit return** — Parkview Rentals returns 1,025.00 of the 1,075.00 deposit for the previous apartment, 50.00 kept for carpet cleaning.\n\n- **Issuer:** Parkview Rentals returns 1,025.00 of the 1,075.00 deposit for the previous apartment, 50.00 kept for carpet cleaning., 746 Bay Street, Riverton, RV 2L6; phone 555-3406; email info38@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 82831-038; date of issue 11 May 2025\n\n**Security deposit return** — Parkview Rentals returns 1,025.00 of the 1,075.00 deposit for the previous apartment, 50.00 kept for carpet cleaning.",
+   "branches": [
+    "home"
+   ]
+  },
+  {
+   "id": "d039",
+   "text": "**Home inspection report** for 17 Birch Lane (house under consideration): roof has about five years of life left, furnace replaced 2018, minor moisture in the basement.\n\n- **Issuer:** the issuer, 763 Hillside Road, Riverton, RV 3L3; phone 555-3443; email info39@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 83742-039; date of issue 12 July 2025\n\n**Home inspection report** for 17 Birch Lane (house under consideration): roof has about five years of life left, furnace replaced 2018, minor moisture in the basement.",
+   "branches": [
+    "home"
+   ]
+  },
+  {
+   "id": "d040",
+   "text": "**Vehicle Registration and Licence** — 2019 Honda Civic, plate RXT 482, registered owner Maya Lindqvist, valid until 14 March 2026.\n\n- **Issuer:** 2019 Honda Civic, plate RXT 482, registered owner Maya Lindqvist, valid until 14 March 2026., 780 Harbour Road, Riverton, RV 4L0; phone 555-3480; email info40@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 84653-040; date of issue 13 September 2025\n\n**Vehicle Registration and Licence** — 2019 Honda Civic, plate RXT 482, registered owner Maya Lindqvist, valid until 14 March 2026.",
+   "branches": [
+    "vehicles",
+    "admin"
+   ]
+  },
+  {
+   "id": "d041",
+   "text": "**Service Invoice — Northgate Motors**\n\n- **Issuer:** Northgate Motors, 797 Main Street, Riverton, RV 5L7; phone 555-3517; email info41@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 85564-041; date of issue 14 November 2025\n\nOil change, tire rotation and cabin air filter for the 2019 Honda Civic at 48,210 km; total 189.70.",
+   "branches": [
+    "vehicles"
+   ]
+  },
+  {
+   "id": "d042",
+   "text": "**Vehicle Purchase Agreement** — Northgate Motors sells a used 2019 Honda Civic to Maya Lindqvist for 19,900 plus taxes, trade-in of a 2011 Mazda3 valued at 2,500.\n\n- **Issuer:** Northgate Motors sells a used 2019 Honda Civic to Maya Lindqvist for 19,900 plus taxes, trade-in of a 2011 Mazda3 valued at 2,500., 814 Elm Avenue, Riverton, RV 6L4; phone 555-3554; email info42@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 86475-042; date of issue 15 January 2025\n\n**Vehicle Purchase Agreement** — Northgate Motors sells a used 2019 Honda Civic to Maya Lindqvist for 19,900 plus taxes, trade-in of a 2011 Mazda3 valued at 2,500.",
+   "branches": [
+    "vehicles"
+   ]
+  },
+  {
+   "id": "d043",
+   "text": "**Parking violation notice** — City of Riverton: vehicle RXT 482 parked in a loading zone on Main Street, fine 60.00, reduced to 45.00 if paid within 14 days.\n\n- **Issuer:** City of Riverton: vehicle RXT 482 parked in a loading zone on Main Street, fine 60.00, reduced to 45.00 if paid within 14 days., 831 Station Square, Riverton, RV 7L1; phone 555-3591; email info43@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 87386-043; date of issue 16 March 2025\n\n**Parking violation notice** — City of Riverton: vehicle RXT 482 parked in a loading zone on Main Street, fine 60.00, reduced to 45.00 if paid within 14 days.",
+   "branches": [
+    "vehicles"
+   ]
+  },
+  {
+   "id": "d044",
+   "text": "Receipt from Tread Masters: winter tires mounted and balanced, summer tires stored for the season; 120.00.",
+   "branches": [
+    "vehicles"
+   ]
+  },
+  {
+   "id": "d045",
+   "text": "**Car loan statement** — Northgate Auto Finance, balance 11,420.18, next payment 312.00 due 1 June.\n\n- **Issuer:** Northgate Auto Finance, balance 11,420.18, next payment 312.00 due 1 June., 865 King Street, Riverton, RV 0L5; phone 555-3665; email info45@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 89208-045; date of issue 18 July 2025\n\n**Car loan statement** — Northgate Auto Finance, balance 11,420.18, next payment 312.00 due 1 June.",
+   "branches": [
+    "vehicles",
+    "money"
+   ]
+  },
+  {
+   "id": "d046",
+   "text": "**Fuel receipt** — Coastal Gas station, 38.2 litres regular, 61.50, pump 4.\n\n- **Issuer:** Coastal Gas station, 38.2 litres regular, 61.50, pump 4., 882 Market Lane, Riverton, RV 1L2; phone 555-3702; email info46@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 90119-046; date of issue 19 September 2025\n\n**Fuel receipt** — Coastal Gas station, 38.2 litres regular, 61.50, pump 4.",
+   "branches": [
+    "vehicles",
+    "money",
+    "inbox"
+   ]
+  },
+  {
+   "id": "d047",
+   "text": "**Auto Insurance Certificate — Provincial Auto Insurer**\n\n- **Issuer:** Provincial Auto Insurer, 899 Pine Crescent, Riverton, RV 2L9; phone 555-3739; email info47@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 91030-047; date of issue 20 November 2025\n\nPolicy for the 2019 Honda Civic, third-party liability 2,000,000, collision deductible 500, comprehensive deductible 300; term 15 March 2025 to 14 March 2026; premium 1,642.00.",
+   "branches": [
+    "insurance",
+    "vehicles"
+   ]
+  },
+  {
+   "id": "d048",
+   "text": "**Tenant Insurance Policy Declaration — Evergreen Mutual**\n\n- **Issuer:** Evergreen Mutual, 916 Bay Street, Riverton, RV 3L6; phone 555-3776; email info48@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 91941-048; date of issue 21 January 2025\n\nContents coverage 40,000, personal liability 2,000,000, additional living expenses included; premium 22.50 per month; address 88 Cedar Street.",
+   "branches": [
+    "insurance",
+    "home"
+   ]
+  },
+  {
+   "id": "d049",
+   "text": "**Extended Health Claim Form — Summit Life**\n\n- **Issuer:** Summit Life, 933 Hillside Road, Riverton, RV 4L3; phone 555-3813; email info49@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 92852-049; date of issue 22 March 2025\n\nClaim for physiotherapy sessions and prescription glasses; plan member Maya Lindqvist; total claimed 540.00.",
+   "branches": [
+    "insurance",
+    "health"
+   ]
+  },
+  {
+   "id": "d050",
+   "text": "**Claim settlement letter — Evergreen Mutual**\n\n- **Issuer:** Evergreen Mutual, 950 Harbour Road, Riverton, RV 5L0; phone 555-3850; email info50@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 93763-050; date of issue 23 May 2025\n\nWater damage claim for the kitchen at unit 4B approved; payment 1,830.00 after deductible, cheque enclosed.",
+   "branches": [
+    "insurance",
+    "home"
+   ]
+  },
+  {
+   "id": "d051",
+   "text": "**Travel medical insurance certificate** — Globetrot Insurance, coverage 5,000,000 for trips up to 15 days, valid 1 June 2025 to 31 May 2026.\n\n- **Issuer:** Globetrot Insurance, coverage 5,000,000 for trips up to 15 days, valid 1 June 2025 to 31 May 2026., 967 Main Street, Riverton, RV 6L7; phone 555-3887; email info51@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 94674-051; date of issue 24 July 2025\n\n**Travel medical insurance certificate** — Globetrot Insurance, coverage 5,000,000 for trips up to 15 days, valid 1 June 2025 to 31 May 2026.",
+   "branches": [
+    "insurance",
+    "travel"
+   ]
+  },
+  {
+   "id": "d052",
+   "text": "**Life insurance policy summary** — Summit Life term-20 policy, death benefit 500,000, beneficiary Leo Lindqvist, monthly premium 31.80.\n\n- **Issuer:** Summit Life term-20 policy, death benefit 500,000, beneficiary Leo Lindqvist, monthly premium 31.80., 984 Elm Avenue, Riverton, RV 7L4; phone 555-3924; email info52@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 95585-052; date of issue 25 September 2025\n\n**Life insurance policy summary** — Summit Life term-20 policy, death benefit 500,000, beneficiary Leo Lindqvist, monthly premium 31.80.",
+   "branches": [
+    "insurance"
+   ]
+  },
+  {
+   "id": "d053",
+   "text": "**Insurance renewal notice** — Evergreen Mutual tenant policy renews on 1 September; premium increases to 24.10 per month; no action needed to keep coverage.\n\n- **Issuer:** Evergreen Mutual tenant policy renews on 1 September; premium increases to 24.10 per month; no action needed to keep coverage., 1001 Station Square, Riverton, RV 8L1; phone 555-3961; email info53@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 96496-053; date of issue 26 November 2025\n\n**Insurance renewal notice** — Evergreen Mutual tenant policy renews on 1 September; premium increases to 24.10 per month; no action needed to keep coverage.",
+   "branches": [
+    "insurance",
+    "home"
+   ]
+  },
+  {
+   "id": "d054",
+   "text": "**Dental claim form** — standard dental claim submitted to Summit Life for the cleaning at Bright Smile Dental, amount 312.00.\n\n- **Issuer:** standard dental claim submitted to Summit Life for the cleaning at Bright Smile Dental, amount 312.00., 1018 Lakeview Drive, Riverton, RV 0L8; phone 555-3998; email info54@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 97407-054; date of issue 27 January 2025\n\n**Dental claim form** — standard dental claim submitted to Summit Life for the cleaning at Bright Smile Dental, amount 312.00.",
+   "branches": [
+    "insurance",
+    "health"
+   ]
+  },
+  {
+   "id": "d055",
+   "text": "Birthday card from Grandma Ingrid to Leo: 'Happy 7th birthday, I can't wait to see you at the lake this summer' with a drawing of a sailboat.",
+   "branches": [
+    "family"
+   ]
+  },
+  {
+   "id": "d056",
+   "text": "**School report card — Maplewood Elementary, Grade 2**\n\n- **Issuer:** Maplewood Elementary, Grade 2, 1052 Market Lane, Riverton, RV 2L2; phone 555-4072; email info56@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 99229-056; date of issue 1 May 2025\n\nStudent: Leo Lindqvist. Reading: meeting expectations; mathematics: exceeding; teacher comment: curious and kind with classmates.",
+   "branches": [
+    "family"
+   ]
+  },
+  {
+   "id": "d057",
+   "text": "**Daycare enrolment** — Little Acorns Daycare confirms a full-time spot for Leo starting September; monthly fee 1,150.00 before subsidy.\n\n- **Issuer:** Little Acorns Daycare confirms a full-time spot for Leo starting September; monthly fee 1,150.00 before subsidy., 1069 Pine Crescent, Riverton, RV 3L9; phone 555-4109; email info57@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 100140-057; date of issue 2 July 2025\n\n**Daycare enrolment** — Little Acorns Daycare confirms a full-time spot for Leo starting September; monthly fee 1,150.00 before subsidy.",
+   "branches": [
+    "family"
+   ]
+  },
+  {
+   "id": "d058",
+   "text": "Wedding invitation: Erik Lindqvist and Sara Novak request the pleasure of your company on 14 June 2025 at Pine Lake Lodge; RSVP by 1 May.",
+   "branches": [
+    "family"
+   ]
+  },
+  {
+   "id": "d059",
+   "text": "Letter from cousin Anja about her move to a new city, her new job at a library, and plans to visit Maya and Leo in the autumn.",
+   "branches": [
+    "family"
+   ]
+  },
+  {
+   "id": "d060",
+   "text": "Notes for planning Leo's 7th birthday party: dinosaur theme, 12 guests, cake from the corner bakery, games in the park, send invitations two weeks ahead.",
+   "branches": [
+    "family"
+   ]
+  },
+  {
+   "id": "d061",
+   "text": "**Summer camp registration** — Riverton Parks day camp for Leo Lindqvist, weeks of 7 and 14 July, fee 380.00 paid.\n\n- **Issuer:** Riverton Parks day camp for Leo Lindqvist, weeks of 7 and 14 July, fee 380.00 paid., 1137 Main Street, Riverton, RV 7L7; phone 555-4257; email info61@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 103784-061; date of issue 6 March 2025\n\n**Summer camp registration** — Riverton Parks day camp for Leo Lindqvist, weeks of 7 and 14 July, fee 380.00 paid.",
+   "branches": [
+    "family"
+   ]
+  },
+  {
+   "id": "d062",
+   "text": "**Passport** — Maya Lindqvist, issued 2 February 2021, expires 2 February 2031; place of birth Riverton.\n\n- **Issuer:** Maya Lindqvist, issued 2 February 2021, expires 2 February 2031; place of birth Riverton., 1154 Elm Avenue, Riverton, RV 8L4; phone 555-4294; email info62@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 104695-062; date of issue 7 May 2025\n\n**Passport** — Maya Lindqvist, issued 2 February 2021, expires 2 February 2031; place of birth Riverton.",
+   "branches": [
+    "admin",
+    "travel"
+   ]
+  },
+  {
+   "id": "d063",
+   "text": "**Census notice** — the national statistics office asks the household at 88 Cedar Street to complete the 2026 census online with the enclosed access code.\n\n- **Issuer:** the national statistics office asks the household at 88 Cedar Street to complete the 2026 census online with the enclosed access code., 1171 Station Square, Riverton, RV 0L1; phone 555-4331; email info63@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 105606-063; date of issue 8 July 2025\n\n**Census notice** — the national statistics office asks the household at 88 Cedar Street to complete the 2026 census online with the enclosed access code.",
+   "branches": [
+    "admin"
+   ]
+  },
+  {
+   "id": "d064",
+   "text": "**Government benefit letter** — Child Benefit for Leo Lindqvist: monthly payment 562.08 from July 2025 to June 2026, based on 2024 family income.\n\n- **Issuer:** Child Benefit for Leo Lindqvist: monthly payment 562.08 from July 2025 to June 2026, based on 2024 family income., 1188 Lakeview Drive, Riverton, RV 1L8; phone 555-4368; email info64@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 106517-064; date of issue 9 September 2025\n\n**Government benefit letter** — Child Benefit for Leo Lindqvist: monthly payment 562.08 from July 2025 to June 2026, based on 2024 family income.",
+   "branches": [
+    "admin",
+    "family",
+    "money"
+   ]
+  },
+  {
+   "id": "d065",
+   "text": "**Business registration** — sole proprietorship 'Lindqvist Data Consulting' registered with the provincial registry on 5 May 2025.\n\n- **Issuer:** sole proprietorship 'Lindqvist Data Consulting' registered with the provincial registry on 5 May 2025., 1205 King Street, Riverton, RV 2L5; phone 555-4405; email info65@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 107428-065; date of issue 10 November 2025\n\n**Business registration** — sole proprietorship 'Lindqvist Data Consulting' registered with the provincial registry on 5 May 2025.",
+   "branches": [
+    "admin",
+    "work"
+   ]
+  },
+  {
+   "id": "d066",
+   "text": "**Notice from the Medical Services Plan** — enrolment confirmed for Maya and Leo Lindqvist; coverage begins 1 April 2025; personal health numbers enclosed.\n\n- **Issuer:** enrolment confirmed for Maya and Leo Lindqvist; coverage begins 1 April 2025; personal health numbers enclosed., 1222 Market Lane, Riverton, RV 3L2; phone 555-4442; email info66@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 108339-066; date of issue 11 January 2025\n\n**Notice from the Medical Services Plan** — enrolment confirmed for Maya and Leo Lindqvist; coverage begins 1 April 2025; personal health numbers enclosed.",
+   "branches": [
+    "admin",
+    "health"
+   ]
+  },
+  {
+   "id": "d067",
+   "text": "Certified translation of a birth certificate for Maya Lindqvist from Swedish to English, stamped by a certified translator.",
+   "branches": [
+    "admin"
+   ]
+  },
+  {
+   "id": "d068",
+   "text": "**Jury summons** — Maya Lindqvist is summoned to attend the Riverton courthouse on 9 September 2025 for jury selection.\n\n- **Issuer:** Maya Lindqvist is summoned to attend the Riverton courthouse on 9 September 2025 for jury selection., 1256 Bay Street, Riverton, RV 5L6; phone 555-4516; email info68@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 110161-068; date of issue 13 May 2025\n\n**Jury summons** — Maya Lindqvist is summoned to attend the Riverton courthouse on 9 September 2025 for jury selection.",
+   "branches": [
+    "admin"
+   ]
+  },
+  {
+   "id": "d069",
+   "text": "**Statutory declaration** of common-law status signed before a notary public, for use with the benefits office.\n\n- **Issuer:** the issuer, 1273 Hillside Road, Riverton, RV 6L3; phone 555-4553; email info69@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 111072-069; date of issue 14 July 2025\n\n**Statutory declaration** of common-law status signed before a notary public, for use with the benefits office.",
+   "branches": [
+    "admin"
+   ]
+  },
+  {
+   "id": "d070",
+   "text": "**Flight Booking Confirmation — SkyNorth Airlines**\n\n- **Issuer:** SkyNorth Airlines, 1290 Harbour Road, Riverton, RV 7L0; phone 555-4590; email info70@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 111983-070; date of issue 15 September 2025\n\nRiverton to Lisbon via Toronto, 12–26 August 2025, two passengers (Maya and Leo Lindqvist), economy, booking reference QX7P2L, total 2,318.40.",
+   "branches": [
+    "travel"
+   ]
+  },
+  {
+   "id": "d071",
+   "text": "**Hotel reservation — Casa Azul, Lisbon**\n\n- **Issuer:** Casa Azul, Lisbon, 1307 Main Street, Riverton, RV 8L7; phone 555-4627; email info71@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 112894-071; date of issue 16 November 2025\n\nFamily room, 12 nights from 13 August, breakfast included, free cancellation until 5 August, total 1,560.00 EUR.",
+   "branches": [
+    "travel"
+   ]
+  },
+  {
+   "id": "d072",
+   "text": "Itinerary for the Lisbon trip: day trips to Sintra and Cascais, aquarium for Leo, a fado evening, train to Porto for two nights.",
+   "branches": [
+    "travel"
+   ]
+  },
+  {
+   "id": "d073",
+   "text": "**Train ticket** — Lisbon to Porto, 20 August 2025, 09:00, coach 4 seats 21–22, 2 adults/child fare 58.40.\n\n- **Issuer:** Lisbon to Porto, 20 August 2025, 09:00, coach 4 seats 21–22, 2 adults/child fare 58.40., 1341 Station Square, Riverton, RV 1L1; phone 555-4701; email info73@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 114716-073; date of issue 18 March 2025\n\n**Train ticket** — Lisbon to Porto, 20 August 2025, 09:00, coach 4 seats 21–22, 2 adults/child fare 58.40.",
+   "branches": [
+    "travel"
+   ]
+  },
+  {
+   "id": "d074",
+   "text": "**Car rental agreement — DriveAway Lisbon**\n\n- **Issuer:** DriveAway Lisbon, 1358 Lakeview Drive, Riverton, RV 2L8; phone 555-4738; email info74@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 115627-074; date of issue 19 May 2025\n\nCompact car, pick-up 21 August at Porto station, return 23 August, full insurance, total 164.00.",
+   "branches": [
+    "travel",
+    "vehicles"
+   ]
+  },
+  {
+   "id": "d075",
+   "text": "**Boarding pass** — SkyNorth flight SN 812 Toronto to Lisbon, seat 23C, boarding 19:40, gate D12.\n\n- **Issuer:** SkyNorth flight SN 812 Toronto to Lisbon, seat 23C, boarding 19:40, gate D12., 1375 King Street, Riverton, RV 3L5; phone 555-4775; email info75@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 116538-075; date of issue 20 July 2025\n\n**Boarding pass** — SkyNorth flight SN 812 Toronto to Lisbon, seat 23C, boarding 19:40, gate D12.",
+   "branches": [
+    "travel"
+   ]
+  },
+  {
+   "id": "d076",
+   "text": "**Receipt — FreshMart, store #214**\n\n- **Issuer:** FreshMart, store #214, 1392 Market Lane, Riverton, RV 4L2; phone 555-4812; email info76@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 117449-076; date of issue 21 September 2025\n\nGroceries: milk, eggs, bread, apples, chicken thighs, rice, yogurt; subtotal 64.37; tax 0.00; paid by Maple Rewards Visa.",
+   "branches": [
+    "money",
+    "inbox"
+   ]
+  },
+  {
+   "id": "d077",
+   "text": "**Receipt — Bluebird Café**\n\n- **Issuer:** Bluebird Café, 1409 Pine Crescent, Riverton, RV 5L9; phone 555-4849; email info77@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 118360-077; date of issue 22 November 2025\n\nTwo flat whites, one croissant, one muffin; total 17.85 including tip.",
+   "branches": [
+    "money",
+    "inbox"
+   ]
+  },
+  {
+   "id": "d078",
+   "text": "**Order confirmation — Trailhead Outfitters online**\n\n- **Issuer:** Trailhead Outfitters online, 1426 Bay Street, Riverton, RV 6L6; phone 555-4886; email info78@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 119271-078; date of issue 23 January 2025\n\nRain jacket (women's M) and kids' hiking boots (size 1); total 214.90; shipping to 88 Cedar Street in 3–5 days.",
+   "branches": [
+    "money",
+    "inbox"
+   ]
+  },
+  {
+   "id": "d079",
+   "text": "**Restaurant receipt — The Olive Branch**\n\n- **Issuer:** The Olive Branch, 1443 Hillside Road, Riverton, RV 7L3; phone 555-4923; email info79@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 120182-079; date of issue 24 March 2025\n\nDinner for two: pasta, risotto, two lemonades, dessert; subtotal 68.00; tip 12.00; total 85.40.",
+   "branches": [
+    "money",
+    "inbox"
+   ]
+  },
+  {
+   "id": "d080",
+   "text": "**Receipt — HomeBase Hardware**\n\n- **Issuer:** HomeBase Hardware, 1460 Harbour Road, Riverton, RV 8L0; phone 555-4960; email info80@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 121093-080; date of issue 25 May 2025\n\nLight bulbs, picture hooks, a cordless drill and extension cord; total 138.21.",
+   "branches": [
+    "home",
+    "money",
+    "inbox"
+   ]
+  },
+  {
+   "id": "d081",
+   "text": "**Electronics purchase — CircuitHub**\n\n- **Issuer:** CircuitHub, 1477 Main Street, Riverton, RV 0L7; phone 555-4997; email info81@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 122004-081; date of issue 26 July 2025\n\nLaptop 14-inch, 16 GB RAM, with two-year extended warranty; total 1,349.99; receipt for warranty claims.",
+   "branches": [
+    "money",
+    "inbox"
+   ]
+  },
+  {
+   "id": "d082",
+   "text": "**Receipt — Corner Bakery**\n\n- **Issuer:** Corner Bakery, 1494 Elm Avenue, Riverton, RV 1L4; phone 555-5034; email info82@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 122915-082; date of issue 27 September 2025\n\nChocolate birthday cake with dinosaur decoration, 45.00, pick-up Saturday.",
+   "branches": [
+    "family",
+    "money",
+    "inbox"
+   ]
+  },
+  {
+   "id": "d083",
+   "text": "**Gym membership agreement — PulseFit**\n\n- **Issuer:** PulseFit, 1511 Station Square, Riverton, RV 2L1; phone 555-5071; email info83@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 123826-083; date of issue 28 November 2025\n\nMonthly membership 49.00, 12-month term, cancellation with 30 days' notice; access to classes and pool.",
+   "branches": [
+    "health",
+    "money",
+    "inbox"
+   ]
+  },
+  {
+   "id": "d084",
+   "text": "**Donation receipt** — Riverton Food Bank acknowledges a gift of 150.00 from Maya Lindqvist; official receipt for income tax purposes.\n\n- **Issuer:** Riverton Food Bank acknowledges a gift of 150.00 from Maya Lindqvist; official receipt for income tax purposes., 1528 Lakeview Drive, Riverton, RV 3L8; phone 555-5108; email info84@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 124737-084; date of issue 1 January 2025\n\n**Donation receipt** — Riverton Food Bank acknowledges a gift of 150.00 from Maya Lindqvist; official receipt for income tax purposes.",
+   "branches": [
+    "money"
+   ]
+  },
+  {
+   "id": "d085",
+   "text": "**Phone bill — Telwave Mobile**\n\n- **Issuer:** Telwave Mobile, 1545 King Street, Riverton, RV 4L5; phone 555-5145; email info85@example.com\n- **Account holder / billed to:** Maya Lindqvist, 88 Cedar Street, Unit 4B, Riverton, RV 2K4\n- **Reference number:** 125648-085; date of issue 2 March 2025\n\nPlan 45.00 per month with 50 GB data; roaming charges 30.00 for Portugal; total due 82.35.",
+   "branches": [
+    "money",
+    "home",
+    "inbox"
+   ]
+  }
+ ]
+}

@@ -39,7 +39,9 @@ pub struct ThresholdValues {
 /// showed document→concept L2 distances in ~[0.91, 1.16] (median 1.05, cosine
 /// ~0.33–0.59); 1.10 (cosine ≈ 0.40) files the confident majority and leaves the
 /// ambiguous tail in the inbox (earlier guesses 0.5 and 0.85 filed everything
-/// to the inbox).
+/// to the inbox). These are for branches matched by their label alone; with
+/// `examples` on the spine (0.10) documents sit closer, and about 1.00 is
+/// the better cutoff (see `docs/src/configuration.md`).
 pub const TEXT_EMBEDDING_004: ThresholdValues = ThresholdValues {
     placement_max_distance: 1.10,
     placement_min_margin: 0.0,

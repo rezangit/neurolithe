@@ -258,6 +258,11 @@ fn write_ltm(
     insert_vectors(&tx, "vec_ltm", &vectors.concepts)?;
     insert_vectors(&tx, "vec_leaves", &vectors.leaves)?;
     record_embedding(&tx, identity)?;
+    // A populated branch's summary is its rolled-up item list, not its
+    // configured description: forget the recorded identities so the next
+    // start re-embeds each seeded concept from its configured label and
+    // examples (`sync_concept_vectors`).
+    tx.execute("DELETE FROM meta WHERE key LIKE 'concept_identity:%'", [])?;
     tx.commit()?;
     Ok((vectors.concepts.len(), vectors.leaves.len()))
 }
@@ -364,6 +369,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (stm_path, ltm_path) = legacy_workspace(&dir);
         let new = ident("new-model", 4);
+        // A branch identity recorded under the old model.
+        let notes = {
+            let repo = SqliteLtmRepository::new(init_db(Some(&ltm_path)).unwrap());
+            let notes = repo.spine_node(&["notes"]).unwrap().unwrap();
+            repo.set_concept_vector(notes, &[1.0; 8], "notes").unwrap();
+            assert!(repo.concept_identity(notes).unwrap().is_some());
+            notes
+        };
 
         // Before: the 8-dim store is refused for a 4-dim embedder... (it has no
         // vectors yet, so seed one to make the mismatch real)
@@ -412,6 +425,13 @@ mod tests {
         assert_eq!(
             get_meta(&ltm, "embedding_dim").unwrap().as_deref(),
             Some("4")
+        );
+        // Branch identities are forgotten, so the next start re-embeds each
+        // seeded branch from its configured label and examples.
+        assert!(
+            get_meta(&ltm, &format!("concept_identity:{notes}"))
+                .unwrap()
+                .is_none()
         );
 
         // The stores now open with the new embedder.

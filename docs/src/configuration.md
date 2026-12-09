@@ -77,15 +77,48 @@ branches. `path` is `/`-separated under the root:
 [[ltm.spine]]
 path = "work/projects"
 description = "Active projects: plans, decisions, status."
+examples = ["project plan", "meeting notes with decisions", "weekly status report"]
 
 [[ltm.spine]]
-path = "research"
-description = "Papers, articles and reading notes."
+path = "health"
+description = "Medical, dental, prescriptions, and wellness."
+examples = ["doctor or clinic visit", "lab test results", "prescription from a pharmacy", "hospital bill"]
 ```
 
 Seeding is additive: new branches are added to an existing tree, and existing
 branches keep their documents. Describe each branch well, because the
 description is what documents are matched against.
+
+`examples` (optional, since 0.10) lists kinds of document the branch holds.
+A branch is then matched by the mean of the embeddings of `name: description`
+and of each example, instead of the short label alone. A short label is a
+weak target: documents share boilerplate (addresses, account numbers,
+contact lines), and a branch whose label resembles it, such as one about
+the residence, pulls in documents that belong elsewhere. On the labelled set
+(`eval/placement.json`, 85 invented documents over ten overlapping branches)
+examples raised the share of documents whose nearest branch is right from
+66 to 73 of 85, and the share right among the most confident 60% from 78% to
+100%. Name what is specific to the branch ("lab test results"), not forms
+every branch sees ("receipt", "invoice"): a generic example pulls generic
+documents in.
+
+Example-based vectors sit closer to documents, so set
+[`placement_max_distance`](#distance-thresholds) lower once you add
+examples: about `1.00` instead of `1.10` with `text-embedding-004` (on the
+labelled set, 69 of 80 filed documents right at 1.00, against 73 of 85 at
+1.10 with nothing left in the inbox). Check with `neurolithe refile
+--dry-run --list`.
+
+A branch is re-embedded at the next start whenever its description or
+examples change in config (the text it was embedded from is recorded in the
+store; a store from 0.9 or earlier embeds each configured branch once, one
+embedding call per text). Documents already filed stay where they are until
+you run `neurolithe refile`: it re-places every document from its stored
+embedding (no model calls), moving it to the branch placement now picks or to
+`inbox`; `--dry-run --list` shows what would move first. A document filed
+under more than one branch is left alone. `neurolithe eval-placement
+<set.json>` scores placement variants on a labelled set like
+`eval/placement.json` (`--cache <file>` keeps the embeddings between runs).
 
 With the generic default spine, placement is essentially "inbox": every
 document is about equally far from `notes` and `documents`, so few are filed

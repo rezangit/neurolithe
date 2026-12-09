@@ -9,6 +9,7 @@ pub mod ltm_placement;
 pub mod ltm_retrieval;
 pub mod migrations;
 pub mod monitoring;
+pub mod placement_eval;
 pub mod query_service;
 pub mod reembed;
 pub mod reset_service;

@@ -3,6 +3,69 @@
 All notable changes to NeuroLithe are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.10.0] — 2026-12-09
+
+Closes ROADMAP item 2 (sharper concept placement). Long-term branches can
+list example kinds of document, and a branch is matched by those as well as
+its label, so documents stop piling into a branch whose short label happens
+to resemble their boilerplate. Opt-in: with no `examples` in config,
+placement is unchanged. No migration; no model calls in search or placement.
+
+### Added
+
+- **`[[ltm.spine]] examples`** (optional list of strings, default empty). A
+  branch's match vector becomes the normalized mean of the embeddings of
+  `name: description` and of each example. On the labelled set (85 invented
+  documents, ten overlapping branches, `text-embedding-004`): nearest branch
+  right for 73 of 85 documents instead of 66; right among the most
+  confident 60% for 51 of 51 instead of 40 of 51; at 80%, 65 of 68 instead
+  of 55 of 68. With examples, documents sit closer to branches: about
+  `placement_max_distance = 1.00` replaces 1.10 for that model.
+- **`neurolithe refile [--dry-run] [--list]`**: re-places every document
+  filed under one branch from its stored embedding (no model calls), moving
+  it to the branch placement now picks or to the inbox, and rolls the
+  affected summaries up again. Brings branch vectors up to date first. Runs
+  beside a server.
+- **`neurolithe eval-placement <set.json> [--cache <file>] [--verbose]`**
+  and `eval/placement.json` (written by `eval/placement_set.py`): scores
+  placement variants by nearest-branch accuracy, largest branch, precision
+  among the most confident 60% / 80%, and filed/right/inbox at fixed
+  cutoffs. Its documents carry addresses and reference numbers like real
+  summaries, the boilerplate that makes a residence-like branch a magnet.
+
+### Changed
+
+- A configured branch is re-embedded at start when its description or
+  examples change; the text it was embedded from is kept in the LTM store's
+  `meta` table. Before, an edited description never reached the vector.
+  Stores from 0.9 and earlier have no record, so each configured branch is
+  embedded once at the first start (one embedding call per label and per
+  example; with no examples the vector is the same as before).
+- `neurolithe reembed` now forgets those records, so the next start embeds
+  each configured branch from its label and examples. Before, it embedded
+  branches from `name: summary`, and a populated branch's summary is its
+  rolled-up item list, not its description.
+
+### Measured and not kept
+
+Averaging a branch's filed documents into its vector (a centroid) feeds on
+its own mistakes: on the labelled set one branch drew 47 of 85 documents
+(weight 0.5). Centering document vectors on their mean, CSLS-style hub
+correction, one text with the examples appended, and nearest-example
+matching (75/85, but one vector per example) did no better than the mean
+of the label and examples.
+
+### Upgrade
+
+No migration, backfill or re-ingest. To use it, add `examples` to your
+`[[ltm.spine]]` branches, lower `placement_max_distance` (about 1.00 with
+`text-embedding-004`), restart, then review and apply the re-filing:
+
+```
+neurolithe --workspace <name> refile --dry-run --list
+neurolithe --workspace <name> refile
+```
+
 ## [0.9.0] — 2026-12-09
 
 Questions whose answer is spread over several turns find more of it: a
