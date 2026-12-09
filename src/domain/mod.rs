@@ -3,6 +3,7 @@ pub mod decay;
 pub mod extraction;
 pub mod fact_key;
 pub mod graph;
+pub mod growth;
 pub mod ltm;
 pub mod models;
 pub mod passage;

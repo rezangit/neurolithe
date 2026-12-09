@@ -129,6 +129,41 @@ pub enum Command {
         #[arg(long)]
         list: bool,
     },
+    /// Grow the long-term tree: new branches from groups of similar inbox
+    /// documents, sub-branches inside overfull branches, near-duplicate
+    /// grown branches merged (see `[ltm.growth]`). One chat call per group
+    /// considered. Can run while the server is up.
+    Grow {
+        /// Only report what would be created and moved (the chat and
+        /// embedding calls are still made)
+        #[arg(long)]
+        dry_run: bool,
+        /// Also list the documents each new branch takes
+        #[arg(long)]
+        list: bool,
+        /// Override `[ltm.growth] cluster_distance` for this run
+        #[arg(long)]
+        cluster_distance: Option<f64>,
+    },
+    /// Score tree growth on the labelled placement set: each branch held out
+    /// in turn, growth run on the inbox (see `eval/placement.json`)
+    EvalGrowth {
+        /// The labelled set (JSON)
+        file: PathBuf,
+        /// Keep embeddings in this file and reuse them
+        #[arg(long)]
+        cache: Option<PathBuf>,
+        /// Name groups with the configured chat model (full growth), keeping
+        /// its replies in this file
+        #[arg(long)]
+        chat: Option<PathBuf>,
+        /// Placement cutoff for the held-out runs
+        #[arg(long, default_value_t = 1.0)]
+        cutoff: f64,
+        /// List each proposed branch
+        #[arg(long)]
+        verbose: bool,
+    },
     /// Score LTM placement on a labelled set of documents and spine
     /// branches (see `eval/placement.json`)
     EvalPlacement {
@@ -307,6 +342,65 @@ pub fn main_entry() -> Result<i32> {
                 list,
                 &mut std::io::stdout(),
             ))?;
+            Ok(0)
+        }
+        Some(Command::Grow {
+            dry_run,
+            list,
+            cluster_distance,
+        }) => {
+            let config = load_config(&opts)?;
+            run_local(grow_command(
+                &config,
+                dry_run,
+                list,
+                cluster_distance,
+                &mut std::io::stdout(),
+            ))?;
+            Ok(0)
+        }
+        Some(Command::EvalGrowth {
+            file,
+            cache,
+            chat,
+            cutoff,
+            verbose,
+        }) => {
+            let config = load_config(&opts)?;
+            run_local(async move {
+                use crate::application::placement_eval::{EmbeddingCache, PlacementSet};
+                use crate::application::tree_growth::DraftCache;
+                let set = PlacementSet::load(&file)?;
+                let models = crate::daemon::build_models(&config);
+                let model = models.embedder.embedding_model_id();
+                let mut cache = EmbeddingCache::open(cache.as_deref())?;
+                let mut drafts = match &chat {
+                    Some(p) => Some(DraftCache::open(Some(p))?),
+                    None => None,
+                };
+                let chat_model = match &chat {
+                    Some(_) => Some(models.chat.clone().ok_or_else(|| {
+                        anyhow::anyhow!("--chat needs a chat model ([llm] provider)")
+                    })?),
+                    None => None,
+                };
+                print!(
+                    "{}",
+                    crate::application::growth_eval::run(
+                        &set,
+                        models.embedder.clone(),
+                        chat_model,
+                        &mut cache,
+                        drafts.as_mut(),
+                        cutoff,
+                        config.ltm.growth,
+                        &model,
+                        verbose,
+                    )
+                    .await?
+                );
+                anyhow::Ok(())
+            })?;
             Ok(0)
         }
         Some(Command::EvalPlacement {
@@ -750,6 +844,60 @@ pub async fn refile_command(
             writeln!(out, "  {from} -> {to}{distance}: {title}")?;
         }
     }
+    Ok(())
+}
+
+/// `neurolithe grow`: grow the selected workspace's long-term tree (see
+/// `application::tree_growth`). Opens the workspace like a server does
+/// (shared lease), so it can run beside one.
+pub async fn grow_command(
+    config: &AppConfig,
+    dry_run: bool,
+    list: bool,
+    cluster_distance: Option<f64>,
+    out: &mut dyn Write,
+) -> Result<()> {
+    use crate::application::ltm_placement::sync_concept_vectors;
+    use crate::application::tree_growth::render;
+    use crate::domain::ltm::LtmRepository;
+    let models = crate::daemon::build_models(config);
+    let chat = models.chat.clone().ok_or_else(|| {
+        anyhow::anyhow!("growth names new branches with the chat model: configure [llm] provider")
+    })?;
+    let identity = crate::daemon::resolve_identity(models.embedder.as_ref()).await?;
+    let dir = existing_workspace(config, &config.workspace)?;
+    let (stores, notes) = crate::infrastructure::database::open_workspace_stores(&dir, &identity)?;
+    for note in &notes {
+        writeln!(out, "{note}")?;
+    }
+    let ltm: std::sync::Arc<dyn LtmRepository> = std::sync::Arc::new(
+        crate::infrastructure::ltm_repository::SqliteLtmRepository::new(stores.ltm),
+    );
+    let seeds = config.ltm.spine_or_default();
+    ltm.seed_spine_from(&seeds)?;
+    sync_concept_vectors(&ltm, &models.embedder, identity.dim, &seeds).await?;
+    let (thresholds, warning) = crate::domain::thresholds::Thresholds::resolve(
+        &identity.model,
+        config.threshold_overrides(),
+    )?;
+    if let Some(warning) = warning {
+        writeln!(out, "{warning}")?;
+    }
+    let mut settings = config.ltm.growth;
+    if cluster_distance.is_some() {
+        settings.cluster_distance = cluster_distance;
+    }
+    let growth = crate::application::tree_growth::tree_growth(
+        ltm,
+        &thresholds,
+        settings,
+        &identity.model,
+        chat,
+        models.embedder.clone(),
+    );
+    let report = growth.grow(dry_run, list).await?;
+    drop(stores.lease);
+    write!(out, "{}", render(&report))?;
     Ok(())
 }
 

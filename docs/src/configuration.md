@@ -126,6 +126,56 @@ under either. For filing to work, define descriptive `[[ltm.spine]]` branches,
 each with a `description` of what belongs there. See also
 [Distance thresholds](#distance-thresholds).
 
+### Tree growth (since 0.11)
+
+`neurolithe grow [--dry-run] [--list] [--cluster-distance <d>]` grows the
+tree from the documents it holds. It groups documents by meaning (average
+linkage over their stored embeddings, centred so shared boilerplate does
+not count), and for each group of at least `min_cluster`:
+
+- **new branch**: most of the group is in `inbox` or filed only barely
+  (beyond 0.9 × `placement_max_distance` from its branch), or it spreads
+  over several branches;
+- **sub-branch**: at least 80% of the group sits under one branch that
+  holds at least `split_at` documents, and the group is at most half of it.
+
+The chat model names each group (one call: a name, a one-sentence
+description and a few example kinds of document), and the new concept is
+embedded like a configured branch with examples (one embedding call per
+text). A proposal is kept only if placement — same cutoff and margin as
+filing — would file at least `min_cluster` documents under it, and only if
+it is not within `merge_distance` of an existing concept. A new top-level
+concept within 1.3 × `merge_distance` of an existing branch is a part of
+that branch and nests under it. Then the documents are moved, grown
+concepts within `merge_distance` of each other are merged (into the fuller
+one) and empty grown concepts are removed. Configured branches are never
+merged or removed.
+
+A dry run records the model's names in the store, so the real run that
+follows names the same groups the same way without asking again.
+Growth is idempotent: run again on a settled tree, it proposes nothing.
+Grown concepts survive restarts and `reembed` (their definition is
+recorded); a hard reset removes them with the tree.
+
+```toml
+[ltm.growth]
+min_cluster = 4         # smallest group that becomes a concept
+# cluster_distance = 1.25  # grouping cut (L2, centred unit vectors); default 1.25
+split_at = 30           # a branch this full may get sub-branches
+# merge_distance = 0.50  # grown concepts this close merge; default 0.50 for
+#                        # text-embedding-004, else placement_max_distance × 0.45
+auto = false            # also grow once at daemon start (needs a chat model)
+```
+
+`neurolithe eval-growth <set.json> [--cache <file>] [--chat <file>]
+[--cutoff <d>] [--verbose]` holds each branch of a labelled set out in
+turn and reports which groups growth would make and how many of the held-out
+branch's documents they take. Without `--chat` it prints the grouping table
+only (no model calls). On `eval/placement.json` with `text-embedding-004`
+and Claude, growth recovered five of the ten held-out branches (money,
+health, vehicles, admin, travel; 32 of their 85 documents) and proposed
+nothing else.
+
 ## Search ranking
 
 `query_memory` and `recall_ltm` each rank two lists: hits by meaning (vector

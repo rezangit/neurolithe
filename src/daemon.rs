@@ -590,6 +590,36 @@ mod full {
             }
         }
 
+        // Tree growth (`[ltm.growth] auto`): new branches from groups of
+        // similar documents, once at startup. Needs the chat model.
+        if config.ltm.growth.auto {
+            match models.chat.clone() {
+                Some(chat) => {
+                    let growth = crate::application::tree_growth::tree_growth(
+                        ltm_repo.clone(),
+                        &repos.thresholds,
+                        config.ltm.growth,
+                        &embedder.embedding_model_id(),
+                        chat,
+                        embedder.clone(),
+                    );
+                    match growth.grow(false, false).await {
+                        Ok(r)
+                            if r.spawned.is_empty()
+                                && r.split.is_empty()
+                                && r.merged.is_empty()
+                                && r.removed.is_empty() => {}
+                        Ok(r) => tracing::info!(
+                            "tree growth: {}",
+                            crate::application::tree_growth::render(&r).trim_end()
+                        ),
+                        Err(e) => tracing::warn!("tree growth failed: {e}"),
+                    }
+                }
+                None => tracing::warn!("[ltm.growth] auto needs a chat model; growth skipped"),
+            }
+        }
+
         // Hard reset is disabled unless NEUROLITHE_RESET_TOKEN is ≥16 chars.
         let reset = Arc::new(
             ResetService::from_env(stm_repo.clone(), ltm_repo.clone())

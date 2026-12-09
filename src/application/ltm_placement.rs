@@ -74,6 +74,18 @@ pub async fn sync_concept_vectors(
         ltm.set_concept_vector(node, &vector, &identity)?;
         embedded += 1;
     }
+    // Grown concepts keep the definition they were embedded from; re-embed
+    // one whose recorded identity no longer matches it (after `reembed`
+    // forgot the identities, or a store copied from another model).
+    for (node, definition) in ltm.concept_definitions()? {
+        if ltm.concept_identity(node)?.as_deref() == Some(definition.as_str()) {
+            continue;
+        }
+        let texts: Vec<String> = definition.lines().map(str::to_string).collect();
+        let vector = concept_vector(embedder.as_ref(), &texts, expected_dim).await?;
+        ltm.set_concept_vector(node, &vector, &definition)?;
+        embedded += 1;
+    }
     Ok(embedded + embed_spine_concepts(ltm, embedder, expected_dim).await?)
 }
 
@@ -344,6 +356,24 @@ impl LtmPlacement {
     /// With `dry_run` nothing is written. Summaries of every branch that
     /// lost or gained a document are rolled up again.
     pub fn refile(&self, dry_run: bool) -> Result<RefileReport> {
+        self.refile_where(dry_run, None)
+    }
+
+    /// [`Self::refile`], moving a document only when its new branch is one
+    /// of `targets` (the concepts tree growth just created).
+    pub fn refile_into(
+        &self,
+        targets: &std::collections::HashSet<i64>,
+        dry_run: bool,
+    ) -> Result<RefileReport> {
+        self.refile_where(dry_run, Some(targets))
+    }
+
+    fn refile_where(
+        &self,
+        dry_run: bool,
+        only: Option<&std::collections::HashSet<i64>>,
+    ) -> Result<RefileReport> {
         let inbox_id = self
             .repo
             .get_inbox()?
@@ -359,7 +389,7 @@ impl LtmPlacement {
                 _ => None,
             };
             let target = filed.map(|(id, _)| id).unwrap_or(inbox_id);
-            if target == parent {
+            if target == parent || only.is_some_and(|t| !t.contains(&target)) {
                 continue;
             }
             let from = self.node_name(parent)?;
@@ -383,6 +413,53 @@ impl LtmPlacement {
             self.roll_up_from(node)?;
         }
         Ok(report)
+    }
+
+    /// Fold concept `from` into `into`: every child of `from` (documents and
+    /// sub-concepts) moves under `into`, `from` is deleted, and the summaries
+    /// of both sides are rolled up again. Returns how many children moved.
+    pub fn merge_concepts(&self, from: i64, into: i64) -> Result<usize> {
+        anyhow::ensure!(from != into, "cannot merge a concept into itself");
+        let parents: Vec<i64> = self
+            .repo
+            .get_parents(from)?
+            .into_iter()
+            .filter_map(|n| n.id)
+            .collect();
+        let children = self.repo.get_children(from)?;
+        for child in &children {
+            let id = child.id.expect("stored node has id");
+            if id != into {
+                self.repo.add_edge(&TreeEdge::new(into, id))?;
+            }
+            self.repo.remove_edge(from, id)?;
+        }
+        self.repo.delete_node(from)?;
+        self.roll_up_from(into)?;
+        for p in parents {
+            self.roll_up_from(p)?;
+        }
+        Ok(children.len())
+    }
+
+    /// Delete an empty concept and roll its parents up. Refuses a concept
+    /// that still has children.
+    pub fn remove_empty_concept(&self, id: i64) -> Result<()> {
+        anyhow::ensure!(
+            self.repo.get_children(id)?.is_empty(),
+            "concept #{id} is not empty"
+        );
+        let parents: Vec<i64> = self
+            .repo
+            .get_parents(id)?
+            .into_iter()
+            .filter_map(|n| n.id)
+            .collect();
+        self.repo.delete_node(id)?;
+        for p in parents {
+            self.roll_up_from(p)?;
+        }
+        Ok(())
     }
 
     fn node_name(&self, id: i64) -> Result<String> {
@@ -922,6 +999,22 @@ mod tests {
         fn clear_concept_identities(&self) -> Result<()> {
             self.alive()?;
             self.inner.clear_concept_identities()
+        }
+        fn concept_vectors(&self) -> Result<Vec<(TreeNode, Option<i64>, Vec<f32>)>> {
+            self.inner.concept_vectors()
+        }
+        fn create_grown_concept(
+            &self,
+            parent: i64,
+            name: &str,
+            definition: &str,
+            embedding: &[f32],
+        ) -> Result<i64> {
+            self.inner
+                .create_grown_concept(parent, name, definition, embedding)
+        }
+        fn concept_definitions(&self) -> Result<Vec<(i64, String)>> {
+            self.inner.concept_definitions()
         }
         fn single_parent_leaves(&self) -> Result<Vec<(i64, i64, Vec<f32>)>> {
             self.alive()?;
@@ -1516,6 +1609,83 @@ mod tests {
         let health_summary = repo.get_node(health).unwrap().unwrap().summary;
         assert!(health_summary.contains("blood test"), "{health_summary}");
         assert_eq!(svc.refile(false).unwrap().moved, 0, "idempotent");
+    }
+
+    /// `refile_into` moves only documents bound for the given concepts;
+    /// `merge_concepts` folds one concept's children into another;
+    /// `remove_empty_concept` refuses a concept with children.
+    #[test]
+    fn refile_into_merge_and_remove_concepts() {
+        let f = fixture();
+        let repo: Arc<dyn LtmRepository> = f.repo.clone();
+        let a = repo
+            .create_grown_concept(f.root, "boats", "boats", &[0.0, 0.0, 1.0, 0.0])
+            .unwrap();
+        let file = |name: &str, v: &[f32], parent: i64| {
+            repo.create_leaf_node(
+                &TreeNode::new(name, name, TreeNodeKind::Leaf),
+                v,
+                &format!("doc_{name}"),
+                &provenance(),
+                parent,
+                None,
+            )
+            .unwrap()
+        };
+        // One inbox document belongs under "boats", one under "job".
+        let boat = file("kayak", &[0.0, 0.0, 1.0, 0.0], f.inbox);
+        let job = file("contract", &[1.0, 0.0, 0.0, 0.0], f.inbox);
+        let only: std::collections::HashSet<i64> = [a].into();
+        let r = f.svc.refile_into(&only, false).unwrap();
+        assert_eq!(r.moved, 1);
+        assert_eq!(f.repo.get_parents(boat).unwrap()[0].id, Some(a));
+        assert_eq!(f.repo.get_parents(job).unwrap()[0].id, Some(f.inbox));
+
+        let b = repo
+            .create_grown_concept(f.root, "sailing", "sailing", &[0.0, 0.0, 0.9, 0.1])
+            .unwrap();
+        assert!(f.svc.remove_empty_concept(a).is_err());
+        assert_eq!(f.svc.merge_concepts(a, b).unwrap(), 1);
+        assert_eq!(f.repo.get_parents(boat).unwrap()[0].id, Some(b));
+        assert!(f.repo.get_node(a).unwrap().is_none());
+        assert!(
+            f.repo
+                .get_node(b)
+                .unwrap()
+                .unwrap()
+                .summary
+                .contains("kayak")
+        );
+        // The merged concept's definition went with it.
+        let defs: Vec<i64> = repo
+            .concept_definitions()
+            .unwrap()
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(defs, vec![b]);
+
+        let c = repo
+            .create_grown_concept(f.root, "empty", "empty", &[0.0, 0.0, 0.0, 1.0])
+            .unwrap();
+        f.svc.remove_empty_concept(c).unwrap();
+        assert!(f.repo.get_node(c).unwrap().is_none());
+        assert_eq!(f.repo.concept_identity(c).unwrap(), None);
+    }
+
+    /// A hard reset forgets grown definitions and recorded growth drafts.
+    #[test]
+    fn reset_forgets_growth_records() {
+        let f = fixture();
+        let repo: Arc<dyn LtmRepository> = f.repo.clone();
+        repo.create_grown_concept(f.root, "boats", "boats", &[0.0, 0.0, 1.0, 0.0])
+            .unwrap();
+        repo.put_growth_drafts(&[("k".into(), "{}".into())])
+            .unwrap();
+        assert_eq!(repo.growth_drafts().unwrap().len(), 1);
+        repo.reset_store().unwrap();
+        assert!(repo.concept_definitions().unwrap().is_empty());
+        assert!(repo.growth_drafts().unwrap().is_empty());
     }
 
     /// A hard reset forgets the recorded identities with the tree.

@@ -213,6 +213,9 @@ pub fn default_spine() -> Vec<SpineSeed> {
     ]
 }
 
+/// A concept node, its parent (if any) and its match vector.
+pub type ConceptVector = (TreeNode, Option<i64>, Vec<f32>);
+
 /// Persistence port for the LTM knowledge tree. Synchronous, like
 /// [`crate::domain::ports::MemoryRepository`]; the SQLite impl serializes
 /// access internally.
@@ -318,6 +321,38 @@ pub trait LtmRepository {
     /// Forget every recorded concept identity, so the next sync re-embeds
     /// each seeded concept (after re-embedding with another model).
     fn clear_concept_identities(&self) -> Result<()>;
+
+    /// Every concept (`spine`/`grown`) with a match vector: `(node, first
+    /// parent id or None for a root, vector)`. Read by tree growth.
+    fn concept_vectors(&self) -> Result<Vec<ConceptVector>>;
+
+    /// Create a grown concept named `name` under `parent`, with its match
+    /// vector and the definition it was embedded from (the texts joined by
+    /// newline), in one transaction. The definition is kept so the concept
+    /// can be re-embedded later (another model); it is also recorded as the
+    /// concept's identity. Returns the new node id.
+    fn create_grown_concept(
+        &self,
+        parent: i64,
+        name: &str,
+        definition: &str,
+        embedding: &[f32],
+    ) -> Result<i64>;
+
+    /// Every grown concept's definition: `(node id, definition)`.
+    fn concept_definitions(&self) -> Result<Vec<(i64, String)>>;
+
+    /// Tree growth's recorded chat replies, `(key, draft JSON)`: a dry run
+    /// records them so the real run names the same groups the same way.
+    fn growth_drafts(&self) -> Result<Vec<(String, String)>> {
+        Ok(Vec::new())
+    }
+
+    /// Record tree growth's chat replies (see [`Self::growth_drafts`]).
+    fn put_growth_drafts(&self, drafts: &[(String, String)]) -> Result<()> {
+        let _ = drafts;
+        Ok(())
+    }
 
     /// Every document leaf with exactly one parent: `(leaf id, parent id,
     /// stored embedding)`, for re-filing. A leaf under several parents
