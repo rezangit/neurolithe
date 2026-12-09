@@ -85,7 +85,7 @@ fn qa3_workspace_delete_with_edges_removes_everything() {
     let has_edge = common::eventually(EVENTUALLY, || {
         oslo_connections(&mut h, &fact)
             .iter()
-            .any(|c| c["relation"] == "RELATED_TO" && c["entity"] == "Oslo")
+            .any(|c| c["relation"] == "related_to" && c["entity"] == "Oslo")
     });
     assert!(
         has_edge,

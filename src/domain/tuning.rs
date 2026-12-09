@@ -184,18 +184,32 @@ pub struct Learning {
     pub context_turns: usize,
     /// What happens when a new fact lands near (but not on) an existing one.
     pub merge_policy: MergePolicy,
+    /// Ask the extractor for the questions each fact answers, embed them with
+    /// the fact and index them (`[stm] fact_questions`, default on). Off: the
+    /// extractor is not asked, the fact alone is embedded, `enrich` does
+    /// nothing.
+    pub questions: bool,
+    /// Entity names already in the store shown to the extractor, so it
+    /// reuses them (`[stm] extraction_known_entities`, default 20, 0 = none).
+    pub known_entities: usize,
 }
 
 /// Default number of earlier turns shown to the fact extractor.
 pub const DEFAULT_CONTEXT_TURNS: usize = 4;
 /// Largest accepted `extraction_context_turns`.
 pub const MAX_CONTEXT_TURNS: usize = 20;
+/// Default number of known entities shown to the fact extractor.
+pub const DEFAULT_KNOWN_ENTITIES: usize = 20;
+/// Largest accepted `extraction_known_entities`.
+pub const MAX_KNOWN_ENTITIES: usize = 100;
 
 impl Default for Learning {
     fn default() -> Self {
         Self {
             context_turns: DEFAULT_CONTEXT_TURNS,
             merge_policy: MergePolicy::Refine,
+            questions: true,
+            known_entities: DEFAULT_KNOWN_ENTITIES,
         }
     }
 }

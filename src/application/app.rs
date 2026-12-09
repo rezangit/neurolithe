@@ -9,6 +9,16 @@ use std::sync::Arc;
 /// `learning_error` reported by `push_dialogue` when no chat LLM is configured.
 pub use crate::domain::ports::LLM_NOT_CONFIGURED;
 
+/// What an explicitly stored fact links to in the fact graph (see
+/// [`NeurolitheApp::store_explicit_fact`]).
+#[derive(Debug, Clone, Default)]
+pub struct FactLinks {
+    /// Entity names, each with an optional type (`domain::graph::ENTITY_TYPES`).
+    pub entities: Vec<(String, Option<String>)>,
+    /// The inclusive `YYYY-MM-DD` range the fact is about.
+    pub period: Option<(String, String)>,
+}
+
 pub struct NeurolitheApp {
     memory_repo: Arc<dyn MemoryRepository>,
     embedder: Arc<dyn Embedder>,
@@ -55,7 +65,7 @@ impl NeurolitheApp {
     /// Use `learning` (`[stm]` config) instead of the defaults.
     pub fn with_learning(mut self, learning: crate::domain::tuning::Learning) -> Self {
         self.context_turns = learning.context_turns;
-        self.sleep_worker.set_merge_policy(learning.merge_policy);
+        self.sleep_worker.set_learning(learning);
         self
     }
 
@@ -183,13 +193,17 @@ impl NeurolitheApp {
 
     /// Store an explicit fact directly (bypasses LLM extraction) — the
     /// store_memory tool. `questions` are the questions it answers, if the
-    /// caller gives any.
+    /// caller gives any. The fact joins the fact graph like an extracted
+    /// one: it links to the entities in `links`, to the entities already in
+    /// memory that its text names (every word of the name; no model call),
+    /// and to the period `links.period` falls in.
     pub async fn store_explicit_fact(
         &self,
         tenant_id: &str,
         fact_text: &str,
         tags: &[String],
         questions: &[String],
+        links: &FactLinks,
         ccl: &str,
     ) -> Result<()> {
         use crate::domain::fact_key;
@@ -218,7 +232,44 @@ impl NeurolitheApp {
             context_key: None,
         };
 
-        self.memory_repo.store_node(&node, &embedding)?;
+        let tenant = TenantId(tenant_id.to_string());
+        let fact_id = self.memory_repo.store_node(&node, &embedding)?;
+        let mut named: Vec<(String, String)> = links
+            .entities
+            .iter()
+            .map(|(n, t)| {
+                (
+                    n.trim().to_string(),
+                    crate::domain::graph::entity_type(t.as_deref()).to_string(),
+                )
+            })
+            .collect();
+        for known in self.memory_repo.entities_named_in(&tenant, fact_text)? {
+            if !named.iter().any(|(n, _)| {
+                crate::domain::graph::entity_key(n) == crate::domain::graph::entity_key(&known.name)
+            }) {
+                named.push((known.name, known.entity_type));
+            }
+        }
+        for (name, entity_type) in named {
+            self.memory_repo.link_entity(
+                &tenant,
+                fact_id,
+                &crate::domain::ports::EntityLink {
+                    label: None,
+                    name,
+                    entity_type: crate::domain::graph::entity_type(Some(&entity_type)),
+                    relation: "about".into(),
+                    ccl: ccl.to_string(),
+                    valid_from: None,
+                    valid_until: None,
+                },
+            )?;
+        }
+        if let Some((from, to)) = &links.period {
+            self.memory_repo
+                .link_period(&tenant, fact_id, from, to, ccl)?;
+        }
         Ok(())
     }
 
@@ -405,6 +456,7 @@ mod tests {
         .with_learning(crate::domain::tuning::Learning {
             context_turns: 2,
             merge_policy: crate::domain::tuning::MergePolicy::Refine,
+            ..Default::default()
         });
         for (session, msg, at) in [
             ("s1", "Ana: I adopted a dog.", "2023-05-01"),
@@ -436,6 +488,7 @@ mod tests {
         let app = app.with_learning(crate::domain::tuning::Learning {
             context_turns: 0,
             merge_policy: crate::domain::tuning::MergePolicy::Refine,
+            ..Default::default()
         });
         app.push_dialogue_at("t", "s1", "Ana: bye", "reality", None)
             .await
@@ -582,6 +635,7 @@ mod tests {
         .with_learning(crate::domain::tuning::Learning {
             context_turns: 4,
             merge_policy: crate::domain::tuning::MergePolicy::Replace,
+            ..Default::default()
         });
         app.push_dialogue("t", "s", "alpha fact", "reality")
             .await
@@ -601,5 +655,154 @@ mod tests {
     async fn thresholds_reach_the_sleep_workers_resolver() {
         assert_eq!(facts_after_two_pushes(0.35).await, 1, "merged");
         assert_eq!(facts_after_two_pushes(0.20).await, 2, "kept apart");
+    }
+
+    /// Returns one fact with questions and an entity; records the options
+    /// and inputs it was given and what was embedded.
+    struct Opts {
+        seen: std::sync::Mutex<Vec<(bool, String)>>,
+        embedded: std::sync::Mutex<Vec<String>>,
+    }
+
+    #[async_trait]
+    impl ChatModel for Opts {
+        async fn extract_facts(&self, d: &str, c: &[CclDefinition]) -> Result<Vec<ExtractedFact>> {
+            self.extract_facts_with(d, c, &Default::default()).await
+        }
+        async fn extract_facts_with(
+            &self,
+            d: &str,
+            _c: &[CclDefinition],
+            o: &crate::domain::ports::ExtractionOptions,
+        ) -> Result<Vec<ExtractedFact>> {
+            self.seen.lock().unwrap().push((o.questions, d.to_string()));
+            Ok(vec![ExtractedFact {
+                fact: "Ana took her kids to a pottery workshop.".into(),
+                ccl: "reality".into(),
+                tags: vec![],
+                relationships: vec![crate::domain::ports::ExtractedRelationship {
+                    target_entity: "Ana's kids".into(),
+                    relation: "with".into(),
+                    label: Some("went with".into()),
+                    ccl: "reality".into(),
+                    valid_from: None,
+                    valid_until: None,
+                    entity_type: Some("group".into()),
+                }],
+                questions: vec!["What did Ana do with her kids?".into()],
+                when: None,
+            }])
+        }
+        async fn generate_ccl_description(&self, _n: &str, _c: &str) -> Result<String> {
+            Ok("d".into())
+        }
+        async fn compress_context(&self, _m: &str) -> Result<String> {
+            Ok("summary".into())
+        }
+    }
+
+    #[async_trait]
+    impl Embedder for Opts {
+        async fn embed_text(&self, t: &str) -> Result<Vec<f32>> {
+            self.embedded.lock().unwrap().push(t.to_string());
+            Ok(vec![0.5, 0.1, 0.0, 0.0])
+        }
+    }
+
+    fn opts_app(questions: bool) -> (NeurolitheApp, Arc<Opts>) {
+        let conn = init_db(None as Option<&String>).unwrap();
+        init_schema(&conn, 4).unwrap();
+        let o = Arc::new(Opts {
+            seen: std::sync::Mutex::new(Vec::new()),
+            embedded: std::sync::Mutex::new(Vec::new()),
+        });
+        let app = NeurolitheApp::new(
+            Arc::new(SqliteMemoryRepository::new(conn)),
+            Models::new(o.clone(), Some(o.clone())),
+            7.0,
+            1.0,
+            &crate::domain::thresholds::Thresholds::text_embedding_004(),
+        )
+        .with_learning(crate::domain::tuning::Learning {
+            questions,
+            ..Default::default()
+        });
+        (app, o)
+    }
+
+    /// `[stm] fact_questions = false`: the extractor is not asked for
+    /// questions, and the fact is embedded and stored without them.
+    #[tokio::test]
+    async fn questions_off_asks_for_none_and_stores_none() {
+        for questions in [true, false] {
+            let (app, o) = opts_app(questions);
+            app.push_dialogue_at("t", "s", "Ana: pottery!", "reality", Some("2023-10-20"))
+                .await
+                .unwrap();
+            assert_eq!(o.seen.lock().unwrap()[0].0, questions);
+            let embedded = o.embedded.lock().unwrap().clone();
+            let fact_key = embedded.iter().find(|e| e.starts_with("Ana took")).unwrap();
+            assert_eq!(fact_key.contains("Answers:"), questions, "{fact_key}");
+            let export = app
+                .memory_repo
+                .export_tenant(&TenantId("t".into()))
+                .unwrap();
+            let stored = export.to_string();
+            assert_eq!(stored.contains("What did Ana do"), questions, "{stored}");
+        }
+    }
+
+    /// The second turn's extractor input lists the entities the first one
+    /// stored, so the extractor can reuse their names.
+    #[tokio::test]
+    async fn the_extractor_is_shown_known_entities() {
+        let (app, o) = opts_app(true);
+        app.push_dialogue_at("t", "s", "Ana: pottery!", "reality", Some("2023-10-20"))
+            .await
+            .unwrap();
+        app.push_dialogue_at(
+            "t",
+            "s2",
+            "Ana: the kids loved it",
+            "reality",
+            Some("2023-10-21"),
+        )
+        .await
+        .unwrap();
+        let seen = o.seen.lock().unwrap();
+        assert!(!seen[0].1.contains(crate::domain::extraction::KNOWN_HEADING));
+        assert!(seen[1].1.contains("- Ana's kids (group)"), "{}", seen[1].1);
+    }
+
+    /// `store_memory` facts join the fact graph: the entities given, the
+    /// known entities the text names, and the period of `date`.
+    #[tokio::test]
+    async fn explicit_facts_are_linked() {
+        let (app, _) = opts_app(true);
+        app.push_dialogue_at("t", "s", "Ana: pottery!", "reality", Some("2023-10-20"))
+            .await
+            .unwrap();
+        app.store_explicit_fact(
+            "t",
+            "Ana's kids won a ribbon at the fair",
+            &[],
+            &[],
+            &FactLinks {
+                entities: vec![("County fair".into(), Some("event".into()))],
+                period: Some(("2023-10-14".into(), "2023-10-15".into())),
+            },
+            "reality",
+        )
+        .await
+        .unwrap();
+        let shape = app.memory_repo.graph_shape(&TenantId("t".into())).unwrap();
+        // Ana, Ana's family, Ana's kids, County fair; October 2023.
+        assert_eq!((shape.entity_nodes, shape.period_nodes), (4, 1));
+        let export = app
+            .memory_repo
+            .export_tenant(&TenantId("t".into()))
+            .unwrap()
+            .to_string();
+        assert!(export.contains("County fair"), "{export}");
     }
 }

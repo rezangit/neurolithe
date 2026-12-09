@@ -422,10 +422,8 @@ pub fn resolve(phrase: &str, said: i64) -> Option<Span> {
     let past = lower
         .split(|c: char| !c.is_alphanumeric())
         .any(|w| w == "past" || w == "previous");
-    if past {
-        if let Some(span) = past_span(&words, d) {
-            return Some(span);
-        }
+    if past && let Some(span) = past_span(&words, d) {
+        return Some(span);
     }
     let span = resolve_words(&words, d)?;
     // A phrase that looks back never means a day after it was said.

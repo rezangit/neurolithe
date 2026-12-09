@@ -53,10 +53,14 @@ pub async fn call(manager: &WorkspaceManager, tool: &str, args: &Args<'_>) -> Ar
             let fact_text = args.req_str("fact_text", MAX_FACT_BYTES)?;
             let tags = args.str_list("tags", MAX_TAGS)?;
             let questions = args.str_list("questions", MAX_QUESTIONS)?;
+            let links = crate::application::app::FactLinks {
+                entities: args.entity_list("entities", MAX_ENTITIES)?,
+                period: args.opt_period("date")?,
+            };
             let ccl = args.opt_str("ccl", MAX_ID_BYTES)?.unwrap_or("reality");
             match svc
                 .app
-                .store_explicit_fact(WORKSPACE_TENANT, fact_text, &tags, &questions, ccl)
+                .store_explicit_fact(WORKSPACE_TENANT, fact_text, &tags, &questions, &links, ccl)
                 .await
             {
                 Ok(()) => Outcome::Text("Memory fact explicitly stored.".into()),

@@ -685,13 +685,15 @@ pub(super) fn search_episodes(
 /// JSON array), each with the neighbour's payload. Served by
 /// `idx_edges_source` / `idx_edges_target`.
 pub(super) const CONNECTIONS_SQL: &str = "
-    SELECT e.relation, e.ccl, CAST(e.valid_from AS TEXT), CAST(e.valid_until AS TEXT), n2.payload
+    SELECT e.relation, e.ccl, CAST(e.valid_from AS TEXT), CAST(e.valid_until AS TEXT), n2.payload,
+           e.label
     FROM edges e
     JOIN nodes n2 ON n2.id = e.target_id
     WHERE e.source_id = ?1
       AND e.ccl IN (SELECT value FROM json_each(?2))
     UNION ALL
-    SELECT e.relation, e.ccl, CAST(e.valid_from AS TEXT), CAST(e.valid_until AS TEXT), n2.payload
+    SELECT e.relation, e.ccl, CAST(e.valid_from AS TEXT), CAST(e.valid_until AS TEXT), n2.payload,
+           e.label
     FROM edges e
     JOIN nodes n2 ON n2.id = e.source_id
     WHERE e.target_id = ?1
@@ -709,6 +711,7 @@ fn connections(conn: &Connection, node_id: i64, ccl_json: &str) -> Result<Vec<Me
                 serde_json::from_str(&entity_payload).unwrap_or(serde_json::Value::Null);
             Ok(MemoryConnection {
                 relation: row.get(0)?,
+                label: row.get(5)?,
                 entity: payload_str(&ep, "fact").unwrap_or_default(),
                 ccl: row.get(1)?,
                 valid_from: row.get(2)?,

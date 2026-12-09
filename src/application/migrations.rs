@@ -74,10 +74,10 @@ impl StoreKind {
     }
 }
 
-/// STM schema version: 5 (v1 base schema + meta, v2 single tenant, v3 graph
+/// STM schema version: 7 (v1 base schema + meta, v2 single tenant, v3 graph
 /// and dataId indexes, v4 stemmed fact index + searchable dialogue + entity
-/// kind, v5 searchable fact questions).
-pub const STM_SCHEMA_VERSION: i64 = 6;
+/// kind, v5 searchable fact questions, v6 fact graph, v7 cleaned entities).
+pub const STM_SCHEMA_VERSION: i64 = 7;
 /// LTM schema version: 3 (v1 base schema + meta, v2 full-text document
 /// bodies, v3 stemmed document index).
 pub const LTM_SCHEMA_VERSION: i64 = 3;
@@ -101,6 +101,7 @@ const STM_MIGRATIONS: &[Migration] = &[
     stm_v4_search,
     stm_v5_questions,
     stm_v6_graph,
+    stm_v7_entities,
 ];
 const LTM_MIGRATIONS: &[Migration] = &[ltm_v1_base, ltm_v2_document_bodies, ltm_v3_stemming];
 
@@ -380,6 +381,7 @@ fn stm_v6_graph(tx: &Transaction, ctx: &mut MigrationCtx) -> Result<()> {
                         &tenant,
                         id,
                         &EntityLink {
+                            label: None,
                             name,
                             entity_type: "topic",
                             relation: "tagged".into(),
@@ -397,6 +399,109 @@ fn stm_v6_graph(tx: &Transaction, ctx: &mut MigrationCtx) -> Result<()> {
     tracing::info!(
         "fact graph: {repaired} edge date(s) repaired, {merged} duplicate entit(ies) merged, \
          {dated} dated fact(s) linked to periods, {documents} document(s) linked to tags"
+    );
+    Ok(())
+}
+
+/// v7: the fact graph's entities cleaned up (v0.8), from what the store
+/// holds — no model or embedding calls:
+///
+/// - entity nodes that are not entities (`domain::graph::is_entity_name`:
+///   picture descriptions, abstract phrases, restatements) are removed with
+///   their edges;
+/// - each fact → entity relation becomes one of `domain::graph::RELATIONS`,
+///   the old wording kept as the edge's label;
+/// - owned groups link to their wider group ("Ana's younger kids" → "Ana's
+///   kids" → "Ana's family" → "Ana", `domain::graph::group_parent`).
+///
+/// What it cannot do is merge names only the extractor knows mean the same
+/// thing ("the café" and "Blue Door café"): re-ingesting does that.
+fn stm_v7_entities(tx: &Transaction, ctx: &mut MigrationCtx) -> Result<()> {
+    use crate::domain::graph::{
+        GROUP_ROLE, OWNER_ROLE, TIME_ROLE, canonical_relation, is_entity_name,
+    };
+    use crate::infrastructure::repository::graph_leg::entity_node;
+
+    let dim = vec_table_dim(tx, "vec_nodes")?.unwrap_or(ctx.dim);
+    init_schema(tx, dim)?;
+
+    let entities: Vec<(i64, String, String, String)> = {
+        let mut stmt = tx.prepare(
+            "SELECT id, tenant_id, ccl, payload FROM nodes
+             WHERE json_valid(payload) AND json_extract(payload, '$.kind') = 'entity'
+             ORDER BY id",
+        )?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+            .collect::<rusqlite::Result<_>>()?
+    };
+
+    // 1. Not entities: gone, with their edges and keys.
+    let mut removed = 0;
+    let mut kept = Vec::new();
+    for (id, tenant, ccl, payload) in entities {
+        let v: serde_json::Value = serde_json::from_str(&payload).unwrap_or_default();
+        let name = v["fact"].as_str().unwrap_or("").to_string();
+        if is_entity_name(&name) {
+            let t = v["type"].as_str().unwrap_or("thing").to_string();
+            kept.push((tenant, ccl, name, t));
+            continue;
+        }
+        tx.execute(
+            "DELETE FROM edges WHERE source_id = ?1 OR target_id = ?1",
+            params![id],
+        )?;
+        tx.execute("DELETE FROM graph_keys WHERE node_id = ?1", params![id])?;
+        tx.execute("DELETE FROM vec_nodes WHERE node_id = ?1", params![id])?;
+        tx.execute("DELETE FROM nodes WHERE id = ?1", params![id])?;
+        removed += 1;
+    }
+
+    // 2. Relations from the fixed set; the old wording becomes the label.
+    let edges: Vec<(i64, String)> = {
+        let mut stmt = tx.prepare(
+            "SELECT rowid, relation FROM edges
+             WHERE IFNULL(role, '') NOT IN (?1, ?2, ?3)",
+        )?;
+        stmt.query_map(params![TIME_ROLE, GROUP_ROLE, OWNER_ROLE], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?
+    };
+    let mut relabelled = 0;
+    for (rowid, relation) in edges {
+        let canonical = canonical_relation(&relation);
+        if canonical != relation {
+            tx.execute(
+                "UPDATE edges SET relation = ?1, label = COALESCE(label, ?2) WHERE rowid = ?3",
+                params![canonical, relation, rowid],
+            )?;
+            relabelled += 1;
+        }
+    }
+    tx.execute(
+        "DELETE FROM edges WHERE rowid NOT IN (
+             SELECT MIN(rowid) FROM edges GROUP BY source_id, target_id, relation)",
+        [],
+    )?;
+
+    // 3. Owned groups → their wider group.
+    let before: i64 = tx.query_row(
+        "SELECT COUNT(*) FROM edges WHERE role IN (?1, ?2)",
+        params![GROUP_ROLE, OWNER_ROLE],
+        |r| r.get(0),
+    )?;
+    for (tenant, ccl, name, t) in kept {
+        entity_node(tx, &tenant, &name, &t, &ccl)?;
+    }
+    let after: i64 = tx.query_row(
+        "SELECT COUNT(*) FROM edges WHERE role IN (?1, ?2)",
+        params![GROUP_ROLE, OWNER_ROLE],
+        |r| r.get(0),
+    )?;
+    tracing::info!(
+        "entities: {removed} non-entit(ies) removed, {relabelled} relation(s) mapped to the \
+         fixed set, {} group link(s) added",
+        after - before
     );
     Ok(())
 }
@@ -1234,7 +1339,7 @@ mod tests {
     fn fresh_stm_store_has_graph_and_data_id_indexes() {
         let conn = init_db(None as Option<&String>).unwrap();
         prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
-        assert_eq!(STM_SCHEMA_VERSION, 6);
+        assert_eq!(STM_SCHEMA_VERSION, 7);
         assert_eq!(stm_indexes(&conn), ALL_STM_INDEXES);
     }
 
@@ -1483,7 +1588,10 @@ mod tests {
         .unwrap();
 
         let report = prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
-        assert_eq!((report.from_version, report.to_version), (5, 6));
+        assert_eq!(
+            (report.from_version, report.to_version),
+            (5, STM_SCHEMA_VERSION)
+        );
         let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
         let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
         // Dates repaired.
@@ -1519,6 +1627,66 @@ mod tests {
             ),
             2
         );
+        // Opening again changes nothing.
+        let edges = count("SELECT COUNT(*) FROM edges");
+        prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
+        assert_eq!(count("SELECT COUNT(*) FROM edges"), edges);
+    }
+
+    /// v6 → v7: non-entities go, relations map to the fixed set (the old
+    /// wording kept as the label), owned groups link to their wider group.
+    #[test]
+    fn v6_store_migrates_to_v7_entities() {
+        let conn = init_db(None as Option<&String>).unwrap();
+        prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
+        conn.execute_batch(
+            "UPDATE meta SET value = '6' WHERE key = 'schema_version'; PRAGMA user_version = 6;",
+        )
+        .unwrap();
+        conn.execute_batch(
+            r#"INSERT INTO nodes (id, tenant_id, payload) VALUES
+                 (1, 'default', '{"fact":"Ana took her kids to a pottery workshop"}'),
+                 (2, 'default', '{"fact":"Ana''s younger kids","tags":["entity"],"kind":"entity","type":"person"}'),
+                 (3, 'default', '{"fact":"photo of a woman and a child walking on a trail","tags":["entity"],"kind":"entity","type":"thing"}'),
+                 (4, 'default', '{"fact":"family moments","tags":["entity"],"kind":"entity","type":"thing"}');
+               INSERT INTO graph_keys (tenant_id, key, node_id) VALUES
+                 ('default', 'e:ana younger child', 2),
+                 ('default', 'e:photo woman and child walking on trail', 3),
+                 ('default', 'e:family moment', 4);
+               INSERT INTO edges (source_id, target_id, relation, role) VALUES
+                 (1, 2, 'took to a workshop', 'person'),
+                 (1, 3, 'shared', 'thing'),
+                 (1, 4, 'is about', 'thing');"#,
+        )
+        .unwrap();
+        let report = prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();
+        assert_eq!((report.from_version, report.to_version), (6, 7));
+        let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+        let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+        // The photo caption and the abstract phrase are gone.
+        assert_eq!(count("SELECT COUNT(*) FROM nodes WHERE id IN (3, 4)"), 0);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM graph_keys WHERE node_id IN (3, 4)"),
+            0
+        );
+        assert_eq!(count("SELECT COUNT(*) FROM edges WHERE source_id = 1"), 1);
+        // The relation is from the fixed set; the wording is the label.
+        assert_eq!(
+            one("SELECT relation || '|' || label FROM edges WHERE source_id = 1"),
+            "did|took to a workshop"
+        );
+        // younger kids → kids → family → Ana.
+        let chain = |key: &str| -> i64 {
+            count(&format!(
+                "SELECT COUNT(*) FROM graph_keys WHERE key = '{key}'"
+            ))
+        };
+        assert_eq!(
+            (chain("e:ana child"), chain("e:ana family"), chain("e:ana")),
+            (1, 1, 1)
+        );
+        assert_eq!(count("SELECT COUNT(*) FROM edges WHERE role = 'group'"), 2);
+        assert_eq!(count("SELECT COUNT(*) FROM edges WHERE role = 'owner'"), 1);
         // Opening again changes nothing.
         let edges = count("SELECT COUNT(*) FROM edges");
         prepare_store(&conn, StoreKind::Stm, None, &ident("m", 4)).unwrap();

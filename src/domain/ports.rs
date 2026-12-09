@@ -11,11 +11,35 @@ pub struct EntityLink {
     pub name: String,
     /// One of `domain::graph::ENTITY_TYPES`.
     pub entity_type: &'static str,
-    /// How the fact involves it ("works at"); empty reads as "mentions".
+    /// How the fact involves it: one of `domain::graph::RELATIONS`, or
+    /// free text mapped to one (`domain::graph::canonical_relation`); empty
+    /// reads as `about`.
     pub relation: String,
+    /// The extractor's own wording of the relation, kept on the edge.
+    pub label: Option<String>,
     pub ccl: String,
     pub valid_from: Option<String>,
     pub valid_until: Option<String>,
+}
+
+/// An entity node already in the store, as shown to the fact extractor.
+#[derive(Debug, Clone, PartialEq)]
+pub struct KnownEntity {
+    pub name: String,
+    pub entity_type: String,
+}
+
+/// The shape of a tenant's fact graph (for `eval` and inspection).
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+pub struct GraphShape {
+    pub entity_nodes: usize,
+    pub period_nodes: usize,
+    pub edges: usize,
+    /// Entity nodes with exactly one edge: they connect nothing.
+    pub single_edge_entities: usize,
+    pub relation_names: usize,
+    /// Entity → wider-group edges.
+    pub group_edges: usize,
 }
 
 pub trait MemoryRepository {
@@ -61,6 +85,25 @@ pub trait MemoryRepository {
     /// `domain::graph::entity_key`), created when new; one edge per
     /// (fact, entity, relation).
     fn link_entity(&self, tenant_id: &TenantId, fact_id: i64, link: &EntityLink) -> Result<()>;
+
+    /// Entities already in the store that `text` plausibly mentions (half
+    /// or more of an entity's name words are in it), most connected first,
+    /// then the most connected others, at most `limit` in all: what the fact
+    /// extractor is shown so it reuses their names.
+    fn known_entities(
+        &self,
+        tenant_id: &TenantId,
+        text: &str,
+        limit: usize,
+    ) -> Result<Vec<KnownEntity>>;
+
+    /// Entities whose every name word is in `text` (see
+    /// `domain::graph::key_words`), for linking a fact stored without
+    /// extraction.
+    fn entities_named_in(&self, tenant_id: &TenantId, text: &str) -> Result<Vec<KnownEntity>>;
+
+    /// Counts describing the tenant's fact graph.
+    fn graph_shape(&self, tenant_id: &TenantId) -> Result<GraphShape>;
 
     /// Link a fact to the periods (months, or years for a long range) its
     /// date range `from`..`to` (`YYYY-MM-DD`) falls in.
@@ -385,6 +428,22 @@ pub struct ExtractedRelationship {
     /// missing or unknown reads as `thing`.
     #[serde(default, rename = "type")]
     pub entity_type: Option<String>,
+    /// The relation in the extractor's own words ("went hiking with").
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+/// What the fact extractor is asked for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ExtractionOptions {
+    /// Ask for the questions each fact answers (`[stm] fact_questions`).
+    pub questions: bool,
+}
+
+impl Default for ExtractionOptions {
+    fn default() -> Self {
+        Self { questions: true }
+    }
 }
 
 /// Prefix of every "no chat model" error and of the `learning_error` that
@@ -427,6 +486,18 @@ pub trait ChatModel: Send + Sync {
         dialogue: &str,
         valid_ccls: &[crate::domain::models::CclDefinition],
     ) -> Result<Vec<ExtractedFact>>;
+
+    /// [`Self::extract_facts`] with `options`. The default ignores them;
+    /// the model clients honour them.
+    async fn extract_facts_with(
+        &self,
+        dialogue: &str,
+        valid_ccls: &[crate::domain::models::CclDefinition],
+        options: &ExtractionOptions,
+    ) -> Result<Vec<ExtractedFact>> {
+        let _ = options;
+        self.extract_facts(dialogue, valid_ccls).await
+    }
 
     /// A short description for a new cognitive context layer.
     async fn generate_ccl_description(&self, ccl_name: &str, context: &str) -> Result<String>;

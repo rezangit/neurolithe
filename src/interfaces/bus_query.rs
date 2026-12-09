@@ -391,6 +391,7 @@ mod tests {
             ccl: "reality".to_string(),
             last_updated: "2026-06-30T00:00:00Z".to_string(),
             connections: vec![MemoryConnection {
+                label: None,
                 relation: "at".to_string(),
                 entity: "Kerrisdale".to_string(),
                 ccl: "reality".to_string(),

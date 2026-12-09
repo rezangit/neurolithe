@@ -112,6 +112,27 @@ impl MemoryRepository for SqliteMemoryRepository {
         graph_leg::link_entity(&self.conn, tenant_id, fact_id, link)
     }
 
+    fn known_entities(
+        &self,
+        tenant_id: &TenantId,
+        text: &str,
+        limit: usize,
+    ) -> Result<Vec<crate::domain::ports::KnownEntity>> {
+        graph_leg::known_entities(&self.conn, tenant_id, text, limit)
+    }
+
+    fn entities_named_in(
+        &self,
+        tenant_id: &TenantId,
+        text: &str,
+    ) -> Result<Vec<crate::domain::ports::KnownEntity>> {
+        graph_leg::entities_named_in(&self.conn, tenant_id, text)
+    }
+
+    fn graph_shape(&self, tenant_id: &TenantId) -> Result<crate::domain::ports::GraphShape> {
+        graph_leg::graph_shape(&self.conn, tenant_id)
+    }
+
     fn link_period(
         &self,
         tenant_id: &TenantId,

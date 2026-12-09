@@ -64,6 +64,28 @@ pub fn extractor_input(message: &str, message_time: &str, context: &[Episode]) -
     out
 }
 
+/// Heading of the known-entity list in the extractor input.
+pub const KNOWN_HEADING: &str =
+    "Known entities (use a name exactly as listed when it means the same thing):";
+
+/// `input` (from [`extractor_input`]) with the `known` entities listed after
+/// its date line; unchanged when there are none.
+pub fn with_known_entities(input: &str, known: &[crate::domain::ports::KnownEntity]) -> String {
+    if known.is_empty() {
+        return input.to_string();
+    }
+    let mut block = String::from(KNOWN_HEADING);
+    block.push('\n');
+    for e in known {
+        block.push_str(&format!("- {} ({})\n", e.name.trim(), e.entity_type));
+    }
+    block.push('\n');
+    match input.find("\n\n") {
+        Some(at) => format!("{}{}{}", &input[..at + 2], block, &input[at + 2..]),
+        None => format!("{block}{input}"),
+    }
+}
+
 /// Heading of the numbered facts in [`questions_input`].
 pub const FACTS_HEADING: &str = "Facts (write questions for each):";
 
@@ -190,5 +212,22 @@ mod tests {
         assert_eq!(civil_date(19_782), "2024-02-29");
         assert_eq!(civil_date(-1), "1969-12-31");
         assert_eq!(today_utc().len(), 10);
+    }
+
+    #[test]
+    fn known_entities_follow_the_date_line() {
+        let input = extractor_input("Ana: hi", "2023-05-08", &[]);
+        assert_eq!(with_known_entities(&input, &[]), input);
+        let known = [crate::domain::ports::KnownEntity {
+            name: "Ana's kids".into(),
+            entity_type: "group".into(),
+        }];
+        let out = with_known_entities(&input, &known);
+        assert!(out.starts_with("Message date: 2023-05-08"), "{out}");
+        assert!(
+            out.contains(&format!("{KNOWN_HEADING}\n- Ana's kids (group)\n")),
+            "{out}"
+        );
+        assert!(out.ends_with("Ana: hi"), "{out}");
     }
 }

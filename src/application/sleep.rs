@@ -66,6 +66,10 @@ pub struct SleepWorker {
     chat: Option<Arc<dyn ChatModel>>,
     decay_engine: DecayEngine,
     conflict_resolver: ConflictResolver,
+    /// Ask the extractor for questions (`Learning::questions`).
+    questions: bool,
+    /// Known entities shown to the extractor (`Learning::known_entities`).
+    known_entities: usize,
 }
 
 impl SleepWorker {
@@ -86,7 +90,17 @@ impl SleepWorker {
                 working_half_life_days,
             ),
             conflict_resolver,
+            questions: true,
+            known_entities: crate::domain::tuning::DEFAULT_KNOWN_ENTITIES,
         }
+    }
+
+    /// Write what is learned as `learning` says (merge policy, questions,
+    /// known entities shown to the extractor).
+    pub fn set_learning(&mut self, learning: crate::domain::tuning::Learning) {
+        self.conflict_resolver.merge_policy = learning.merge_policy;
+        self.questions = learning.questions;
+        self.known_entities = learning.known_entities;
     }
 
     /// Use `policy` when a new fact is similar to an existing one.
@@ -134,7 +148,31 @@ impl SleepWorker {
             .unwrap_or_else(crate::domain::extraction::today_utc);
         let input =
             crate::domain::extraction::extractor_input(&episode.raw_dialogue, &said_at, context);
-        let mut extracted_facts = chat.extract_facts(&input, &valid_ccls).await?;
+        // The entities already stored that this turn may mention, so the
+        // extractor reuses their names (B1).
+        let known = if self.known_entities > 0 {
+            let mut text = episode.raw_dialogue.clone();
+            for turn in context {
+                text.push('\n');
+                text.push_str(&turn.raw_dialogue);
+            }
+            self.memory_repo
+                .known_entities(&episode.tenant_id, &text, self.known_entities)?
+        } else {
+            Vec::new()
+        };
+        let input = crate::domain::extraction::with_known_entities(&input, &known);
+        let options = crate::domain::ports::ExtractionOptions {
+            questions: self.questions,
+        };
+        let mut extracted_facts = chat
+            .extract_facts_with(&input, &valid_ccls, &options)
+            .await?;
+        if !self.questions {
+            for fact in &mut extracted_facts {
+                fact.questions.clear();
+            }
+        }
 
         // Bound the work one message can trigger: every fact and relationship
         // costs an embedding call plus writes (REV-2 / SEC-12).
@@ -203,6 +241,7 @@ impl SleepWorker {
                     &episode.tenant_id,
                     source_node_id,
                     &crate::domain::ports::EntityLink {
+                        label: rel.label.clone(),
                         name: rel.target_entity.clone(),
                         entity_type: crate::domain::graph::entity_type(rel.entity_type.as_deref()),
                         relation: rel.relation.clone(),
@@ -312,6 +351,7 @@ mod tests {
                     when: None,
                     relationships: (0..5)
                         .map(|j| ExtractedRelationship {
+                            label: None,
                             target_entity: format!("entity {i}-{j}"),
                             relation: "rel".into(),
                             ccl: "reality".into(),

@@ -25,8 +25,10 @@ use crate::domain::when;
 pub const PERIOD_KIND: &str = "period";
 
 /// The entity types a fact can link to. Anything else reads as `thing`.
+/// `group` is a group of people (a family, a team, "Ana's kids").
 pub const ENTITY_TYPES: &[&str] = &[
     "person",
+    "group",
     "place",
     "organization",
     "event",
@@ -52,7 +54,8 @@ pub fn entity_type(raw: Option<&str>) -> &'static str {
             };
         }
         "location" | "city" | "country" => "place",
-        "org" | "company" | "organisation" | "institution" | "group" => "organization",
+        "org" | "company" | "organisation" | "institution" => "organization",
+        "household" | "team" | "family" | "couple" => "group",
         "hobby" | "sport" => "activity",
         "concept" | "subject" => "topic",
         "object" | "item" | "product" => "thing",
@@ -367,6 +370,334 @@ pub fn node_weight(degree: usize, total: usize) -> f64 {
     w.clamp(0.0, 1.0)
 }
 
+/// The stored relation of a fact → entity edge: one of a small fixed set,
+/// so edges can be counted and filtered. The extractor's own wording is kept
+/// beside it as the edge's label. `during` (fact → period) and `tagged`
+/// (document → tag topic) are set by code.
+pub const RELATIONS: &[&str] = &[
+    "about",
+    "did",
+    "attended",
+    "visited",
+    "made",
+    "owns",
+    "likes",
+    "dislikes",
+    "plans",
+    "located_in",
+    "member_of",
+    "works_at",
+    "with",
+    "related_to",
+    "tagged",
+];
+
+/// The relation of an entity → entity edge: the narrower group or a member
+/// belongs to the wider group ("Ana's kids" → "Ana's family").
+pub const MEMBER_OF: &str = "member_of";
+/// `edges.role` of an entity → entity group edge; retrieval crosses it.
+pub const GROUP_ROLE: &str = "group";
+/// `edges.role` of a group → owner edge ("Ana's family" → "Ana");
+/// retrieval does not cross it (the owner is usually a hub).
+pub const OWNER_ROLE: &str = "owner";
+
+/// The stored relation for a model-written one: itself when it is in
+/// [`RELATIONS`] (case, spaces and dashes aside), else the closest by its
+/// verb ("went hiking with" → `with`, "visited" → `visited`), else
+/// `related_to`.
+pub fn canonical_relation(raw: &str) -> &'static str {
+    let r = raw.trim().to_lowercase().replace([' ', '-'], "_");
+    if let Some(found) = RELATIONS.iter().find(|x| **x == r) {
+        return found;
+    }
+    let words: Vec<&str> = r.split('_').filter(|w| !w.is_empty()).collect();
+    // Whole words only: "workshop" is not "work".
+    let has = |forms: &[&str]| words.iter().any(|w| forms.contains(w));
+    if words.is_empty() {
+        return "related_to";
+    }
+    if has(&[
+        "dislike", "dislikes", "disliked", "hate", "hates", "hated", "avoids",
+    ]) {
+        "dislikes"
+    } else if has(&[
+        "like",
+        "likes",
+        "liked",
+        "love",
+        "loves",
+        "loved",
+        "enjoy",
+        "enjoys",
+        "enjoyed",
+        "prefer",
+        "prefers",
+        "preferred",
+        "favorite",
+        "favourite",
+        "admires",
+        "appreciates",
+    ]) {
+        "likes"
+    } else if has(&[
+        "plan", "plans", "planned", "planning", "wants", "want", "intends", "hopes", "will",
+    ]) {
+        "plans"
+    } else if has(&[
+        "visit",
+        "visits",
+        "visited",
+        "visiting",
+        "toured",
+        "travelled",
+        "traveled",
+    ]) {
+        "visited"
+    } else if has(&[
+        "attend",
+        "attends",
+        "attended",
+        "went",
+        "goes",
+        "joined",
+        "participated",
+        "participates",
+    ]) {
+        "attended"
+    } else if has(&[
+        "work",
+        "works",
+        "worked",
+        "working",
+        "employed",
+        "employs",
+        "volunteers",
+        "volunteered",
+        "teaches",
+        "taught",
+    ]) {
+        "works_at"
+    } else if has(&[
+        "member", "part", "belongs", "child", "parent", "sibling", "spouse", "married",
+    ]) {
+        "member_of"
+    } else if has(&["lives", "live", "lived", "located", "based", "from"]) {
+        "located_in"
+    } else if has(&[
+        "own", "owns", "owned", "has", "have", "had", "bought", "got", "received", "adopted",
+    ]) {
+        "owns"
+    } else if has(&[
+        "made", "makes", "make", "created", "creates", "painted", "paints", "built", "wrote",
+        "drew", "cooked", "baked",
+    ]) {
+        "made"
+    } else if has(&["with", "accompanied", "together"]) {
+        "with"
+    } else if has(&[
+        "did",
+        "does",
+        "do",
+        "plays",
+        "played",
+        "practices",
+        "practised",
+        "practiced",
+        "took",
+        "takes",
+        "started",
+        "learned",
+        "learns",
+        "ran",
+        "runs",
+    ]) {
+        "did"
+    } else if has(&[
+        "about",
+        "is",
+        "concerns",
+        "describes",
+        "mentions",
+        "subject",
+    ]) {
+        "about"
+    } else {
+        "related_to"
+    }
+}
+
+/// Last words that make a short name an abstract phrase rather than an
+/// entity ("family time", "family support", "special moments").
+const ABSTRACT_HEADS: &[&str] = &[
+    "moment",
+    "time",
+    "support",
+    "thing",
+    "stuff",
+    "experience",
+    "feeling",
+    "memory",
+    "life",
+    "journey",
+    "vibe",
+    "energy",
+    "idea",
+    "thought",
+    "emotion",
+    "happiness",
+    "joy",
+    "love",
+    "fun",
+    "bond",
+    "connection",
+    "growth",
+    "progress",
+];
+
+/// Words that start a description of a picture rather than a name.
+const PICTURE_WORDS: &[&str] = &[
+    "photo",
+    "picture",
+    "image",
+    "pic",
+    "snapshot",
+    "screenshot",
+    "video",
+    "selfie",
+];
+
+/// Most words an entity name may have; a longer one restates the fact.
+const MAX_NAME_WORDS: usize = 6;
+
+/// Whether `name` names something a fact can share with other facts: a
+/// person, a group, a place, an organization, an activity, a topic, a named
+/// event or a specific thing. `false` for a description of a picture ("photo
+/// of a woman and a child on a trail"), an abstract phrase ("family time"),
+/// a restatement of the fact (more than six words), or a bare pronoun.
+pub fn is_entity_name(name: &str) -> bool {
+    let raw: Vec<String> = name
+        .split_whitespace()
+        .map(|w| {
+            w.trim_matches(|c: char| !c.is_alphanumeric())
+                .to_lowercase()
+        })
+        .filter(|w| !w.is_empty())
+        .collect();
+    if raw.is_empty() || raw.len() > MAX_NAME_WORDS {
+        return false;
+    }
+    if raw.len() == 1
+        && matches!(
+            raw[0].as_str(),
+            "i" | "me"
+                | "he"
+                | "she"
+                | "they"
+                | "we"
+                | "you"
+                | "it"
+                | "him"
+                | "her"
+                | "them"
+                | "us"
+        )
+    {
+        return false;
+    }
+    if raw.iter().any(|w| PICTURE_WORDS.contains(&w.as_str()))
+        && raw
+            .iter()
+            .any(|w| matches!(w.as_str(), "of" | "showing" | "with" | "featuring"))
+    {
+        return false;
+    }
+    let words = key_words(name);
+    match words.last() {
+        None => false,
+        Some(head) => !(words.len() <= 3 && ABSTRACT_HEADS.contains(&head.as_str())),
+    }
+}
+
+/// Key words (see [`key_word`]) that name a member of a family, or the
+/// family itself.
+const FAMILY_WORDS: &[&str] = &[
+    "family",
+    "child",
+    "son",
+    "daughter",
+    "husband",
+    "wife",
+    "partner",
+    "spouse",
+    "parent",
+    "mother",
+    "father",
+    "sibling",
+    "brother",
+    "sister",
+    "grandmother",
+    "grandfather",
+    "grandchild",
+    "grandkid",
+    "grandson",
+    "granddaughter",
+    "boyfriend",
+    "girlfriend",
+    "baby",
+    "twin",
+    "household",
+];
+
+/// The owner part and the rest of a possessive name: "Ana's younger kids" →
+/// ("Ana", ["younger", "kids"]). `None` without a possessive.
+fn possessive(name: &str) -> Option<(String, Vec<String>)> {
+    let name = name.trim();
+    let at = name.find("'s ").or_else(|| name.find("’s "))?;
+    let owner = name[..at].trim();
+    let rest_start = at + name[at..].find(' ')? + 1;
+    let rest: Vec<String> = name[rest_start..]
+        .split_whitespace()
+        .map(str::to_string)
+        .collect();
+    (!owner.is_empty() && !rest.is_empty() && owner.split_whitespace().count() <= 3)
+        .then(|| (owner.to_string(), rest))
+}
+
+/// The wider group an owned group or family member belongs to, as `(name,
+/// type, role)`:
+///
+/// - "Ana's younger kids", "Ana's two kids" → "Ana's kids" (group);
+/// - "Ana's kids", "Ana's husband", "Ana's son Leo" → "Ana's family" (group);
+/// - "Ana's family" → "Ana" (person, an owner link retrieval does not
+///   cross).
+///
+/// `None` for anything else, including a group with no owner ("kids"): two
+/// people's kids must never meet on one node.
+pub fn group_parent(name: &str) -> Option<(String, &'static str, &'static str)> {
+    let (owner, rest) = possessive(name)?;
+    let keys: Vec<String> = rest.iter().map(|w| key_word(w)).collect();
+    let family_at = keys
+        .iter()
+        .position(|k| FAMILY_WORDS.contains(&k.as_str()))?;
+    let head = &keys[family_at];
+    let last = keys.len() - 1;
+    if family_at == last {
+        if family_at > 0 {
+            // A qualified group: drop the qualifiers.
+            return Some((format!("{owner}'s {}", rest[last]), "group", GROUP_ROLE));
+        }
+        if head == "family" || head == "household" {
+            return Some((owner, "person", OWNER_ROLE));
+        }
+        return Some((format!("{owner}'s family"), "group", GROUP_ROLE));
+    }
+    // "Ana's son Leo": a named member.
+    let named = rest[family_at + 1..]
+        .iter()
+        .all(|w| w.chars().next().is_some_and(char::is_uppercase));
+    (family_at == 0 && named).then(|| (format!("{owner}'s family"), "group", GROUP_ROLE))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -398,6 +729,8 @@ mod tests {
         assert_eq!(entity_type(Some("Person")), "person");
         assert_eq!(entity_type(Some("company")), "organization");
         assert_eq!(entity_type(Some("pet")), "thing");
+        assert_eq!(entity_type(Some("family")), "group");
+        assert_eq!(entity_type(Some("group")), "group");
         assert_eq!(entity_type(Some("weird")), "thing");
         assert_eq!(entity_type(None), "thing");
     }
@@ -454,5 +787,88 @@ mod tests {
         assert_eq!(node_weight(500, 500), 0.0);
         assert!(node_weight(5, 500) > node_weight(50, 500));
         assert_eq!(node_weight(0, 500), 0.0);
+    }
+
+    #[test]
+    fn relations_are_a_fixed_set() {
+        assert_eq!(canonical_relation("visited"), "visited");
+        assert_eq!(canonical_relation("Located In"), "located_in");
+        assert_eq!(canonical_relation("is about"), "about");
+        assert_eq!(canonical_relation("went hiking with"), "attended");
+        assert_eq!(canonical_relation("loves"), "likes");
+        assert_eq!(canonical_relation("works at"), "works_at");
+        assert_eq!(canonical_relation("plans to visit"), "plans");
+        assert_eq!(canonical_relation("painted"), "made");
+        assert_eq!(canonical_relation("adopted"), "owns");
+        assert_eq!(canonical_relation("plays"), "did");
+        assert_eq!(canonical_relation("took to a workshop"), "did");
+        assert_eq!(canonical_relation("lives in"), "located_in");
+        assert_eq!(canonical_relation("zzz"), "related_to");
+        assert_eq!(canonical_relation(""), "related_to");
+        for r in RELATIONS {
+            assert_eq!(canonical_relation(r), *r);
+        }
+    }
+
+    #[test]
+    fn only_real_things_are_entities() {
+        for ok in [
+            "Ana",
+            "Ana's kids",
+            "Riverside animal shelter",
+            "pottery class",
+            "charity 5K run",
+            "Ana's violin",
+            "family",
+            "family camping trip",
+        ] {
+            assert!(is_entity_name(ok), "{ok}");
+        }
+        for junk in [
+            "photo of a woman and a child walking on a trail",
+            "picture showing a sunset",
+            "family moments",
+            "family time",
+            "family support",
+            "special memories",
+            "she",
+            "the time Ana and Ben spent at the lake last summer",
+            "",
+        ] {
+            assert!(!is_entity_name(junk), "{junk}");
+        }
+    }
+
+    #[test]
+    fn owned_groups_link_upward() {
+        let up = group_parent;
+        assert_eq!(
+            up("Ana's younger kids"),
+            Some(("Ana's kids".into(), "group", GROUP_ROLE))
+        );
+        assert_eq!(
+            up("Ana's kids"),
+            Some(("Ana's family".into(), "group", GROUP_ROLE))
+        );
+        assert_eq!(
+            up("Ana's husband"),
+            Some(("Ana's family".into(), "group", GROUP_ROLE))
+        );
+        assert_eq!(
+            up("Ana's son Leo"),
+            Some(("Ana's family".into(), "group", GROUP_ROLE))
+        );
+        assert_eq!(
+            up("Ana's family"),
+            Some(("Ana".into(), "person", OWNER_ROLE))
+        );
+        // No owner, or not a family word: no link.
+        assert_eq!(up("kids"), None);
+        assert_eq!(up("family"), None);
+        assert_eq!(up("Ana's family camping trip"), None);
+        assert_eq!(up("Ana's car"), None);
+        assert_eq!(up("Ana's son's school"), None);
+        // Two owners never share a group.
+        assert_ne!(up("Ana's kids"), up("Ben's kids"));
     }
 }
