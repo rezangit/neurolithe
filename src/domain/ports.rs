@@ -518,6 +518,15 @@ pub trait ChatModel: Send + Sync {
         let _ = input;
         anyhow::bail!("this chat model cannot write fact questions")
     }
+
+    /// Name a group of similar documents as a new concept for the long-term
+    /// tree: `input` lists the existing branches and the group's documents
+    /// (see `application::tree_growth::naming_input`). Used by tree growth
+    /// only, never on search.
+    async fn describe_concept(&self, input: &str) -> Result<crate::domain::growth::ConceptDraft> {
+        let _ = input;
+        anyhow::bail!("this chat model cannot name concepts")
+    }
 }
 
 /// The models a process runs with: always an embedder, optionally a chat

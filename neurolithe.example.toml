@@ -133,6 +133,15 @@ provider = "none"
 # description = "Active projects: plans, decisions, status."
 # examples = ["project plan", "meeting notes with decisions", "weekly status report"]
 
+# Tree growth (`neurolithe grow`): new branches and sub-branches from groups
+# of similar documents, named by the chat model. All keys optional.
+# [ltm.growth]
+# min_cluster = 4          # smallest group that becomes a concept
+# cluster_distance = 1.25  # grouping cut (L2 on centred unit vectors)
+# split_at = 30            # a branch this full may get sub-branches
+# merge_distance = 0.50    # grown concepts this close merge (default per model)
+# auto = false             # also grow once at daemon start
+
 # --- Forgetting curve (STM only) ---
 [decay]
 default_half_life_days = 7.0

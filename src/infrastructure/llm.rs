@@ -575,6 +575,30 @@ fn parse_questions(json_text: &str) -> Result<Vec<Vec<String>>> {
         .collect())
 }
 
+const CONCEPT_SYSTEM: &str = "You organize a personal archive of documents into branches. \
+The input lists the archive's existing branches, sometimes the branch the group sits in now, then \
+a group of similar documents (title and the start of each summary). Propose ONE new branch for \
+this group: a short name (one to three plain words, lowercase, no slashes), a one-sentence \
+description of what belongs there, and 3 to 5 examples: kinds of document the branch holds, \
+written generically (\"grocery receipt\", not a shop's name), specific to this group rather \
+than forms every branch sees (avoid bare \"receipt\", \"invoice\", \"letter\"). Describe what \
+the documents are about, not their layout. Do not reuse an existing branch's name. Leave out \
+people's names, addresses, account numbers and other personal details. Return ONLY JSON: \
+{\"name\": \"...\", \"description\": \"...\", \"examples\": [\"...\", ...]}.";
+
+/// Parse a concept draft out of a model reply.
+fn parse_concept(json_text: &str) -> Result<crate::domain::growth::ConceptDraft> {
+    let parsed = first_json_value(json_text)
+        .map_err(|e| anyhow!("model returned invalid JSON for a concept: {e}"))?;
+    let draft: crate::domain::growth::ConceptDraft = serde_json::from_value(parsed)
+        .map_err(|e| anyhow!("model reply is not a concept draft: {e}"))?;
+    anyhow::ensure!(
+        !draft.name.trim().is_empty() && !draft.description.trim().is_empty(),
+        "model returned a concept without a name or description"
+    );
+    Ok(draft)
+}
+
 const CCL_DESCRIPTION_SYSTEM: &str = "You are a helpful assistant. Generate a generic one-line description for the conceptual memory layer requested.";
 
 fn ccl_description_prompt(ccl_name: &str, context: &str) -> String {
@@ -726,6 +750,20 @@ impl ChatModel for OpenAiClient {
             .await?;
         parse_questions(&content)
     }
+
+    async fn describe_concept(&self, input: &str) -> Result<crate::domain::growth::ConceptDraft> {
+        let content = self
+            .chat(json!({
+                "model": self.model,
+                "messages": [
+                    {"role": "system", "content": CONCEPT_SYSTEM},
+                    {"role": "user", "content": input}
+                ],
+                "response_format": {"type": "json_object"}
+            }))
+            .await?;
+        parse_concept(&content)
+    }
 }
 
 #[async_trait::async_trait]
@@ -867,6 +905,23 @@ impl ChatModel for GeminiClient {
             }))
             .await?;
         parse_questions(&content)
+    }
+
+    async fn describe_concept(&self, input: &str) -> Result<crate::domain::growth::ConceptDraft> {
+        let content = self
+            .generate(json!({
+                "system_instruction": {
+                    "parts": [{"text": CONCEPT_SYSTEM}]
+                },
+                "contents": [{
+                    "parts": [{"text": input}]
+                }],
+                "generationConfig": {
+                    "responseMimeType": "application/json"
+                }
+            }))
+            .await?;
+        parse_concept(&content)
     }
 }
 
@@ -1034,6 +1089,15 @@ impl ChatModel for AnthropicClient {
         let json_text = extract_json_object(&text)
             .ok_or_else(|| anyhow!("Anthropic reply contained no JSON object"))?;
         parse_questions(json_text)
+    }
+
+    async fn describe_concept(&self, input: &str) -> Result<crate::domain::growth::ConceptDraft> {
+        let text = self
+            .message(CONCEPT_SYSTEM, input, SHORT_MAX_TOKENS)
+            .await?;
+        let json_text = extract_json_object(&text)
+            .ok_or_else(|| anyhow!("Anthropic reply contained no JSON object"))?;
+        parse_concept(json_text)
     }
 }
 
@@ -1222,6 +1286,20 @@ mod tests {
         assert!(parse_facts("no json here").is_err());
         let q = parse_questions("{\"questions\": [[\"a?\"]]}\nNote: ok").unwrap();
         assert_eq!(q, vec![vec!["a?"]]);
+    }
+
+    #[test]
+    fn parse_concept_reads_a_draft_and_rejects_an_empty_one() {
+        let d = parse_concept(
+            r#"Here: {"name": "dining out", "description": "Meals out.", "examples": ["cafe receipt"]}"#,
+        )
+        .unwrap();
+        assert_eq!(d.name, "dining out");
+        assert_eq!(d.examples, vec!["cafe receipt".to_string()]);
+        // Examples are optional; a name and a description are not.
+        assert!(parse_concept(r#"{"name": "a", "description": "b"}"#).is_ok());
+        assert!(parse_concept(r#"{"name": "", "description": "b"}"#).is_err());
+        assert!(parse_concept(r#"{"questions": []}"#).is_err());
     }
 
     #[test]

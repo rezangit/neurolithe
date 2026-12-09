@@ -149,6 +149,10 @@ pub struct StoreConfig {
     /// inbox). `0` = off. Unset → the model default (`0`). `[ltm]` only.
     #[serde(default)]
     pub placement_min_margin: Option<f64>,
+    /// `[ltm.growth]` — when and how the tree grows its own branches
+    /// (`neurolithe grow`; at daemon start when `auto`). `[ltm]` only.
+    #[serde(default)]
+    pub growth: crate::domain::growth::GrowthSettings,
     /// `[stm] assimilation_threshold` — a new fact this close to an existing
     /// one is the same fact (reinforced). Unset → model default. `[stm]` only.
     #[serde(default)]
@@ -723,6 +727,29 @@ impl AppConfig {
             problems.push(format!(
                 "ltm.placement_min_margin must be a finite number >= 0 (got {m})"
             ));
+        }
+        let g = &self.ltm.growth;
+        if g.min_cluster < 2 {
+            problems.push(format!(
+                "ltm.growth.min_cluster must be at least 2 (got {})",
+                g.min_cluster
+            ));
+        }
+        if g.split_at < 2 {
+            problems.push(format!(
+                "ltm.growth.split_at must be at least 2 (got {})",
+                g.split_at
+            ));
+        }
+        for (name, v) in [
+            ("ltm.growth.cluster_distance", g.cluster_distance),
+            ("ltm.growth.merge_distance", g.merge_distance),
+        ] {
+            if let Some(v) = v
+                && !(v.is_finite() && v > 0.0)
+            {
+                problems.push(format!("{name} must be a finite number > 0 (got {v})"));
+            }
         }
         if self.stm.placement_max_distance.is_some() {
             problems.push("placement_max_distance belongs under [ltm], not [stm]".into());
@@ -1324,6 +1351,10 @@ description = "Project work"
 path = "health"
 description = "Medical and dental."
 examples = ["lab test results", "prescription from a pharmacy"]
+
+[ltm.growth]
+min_cluster = 5
+cluster_distance = 1.3
 "#,
         )
         .unwrap();
@@ -1350,6 +1381,20 @@ examples = ["lab test results", "prescription from a pharmacy"]
             ]
         );
         assert!(cfg.stm.spine.is_empty());
+        let g = cfg.ltm.growth;
+        assert_eq!((g.min_cluster, g.cluster_distance), (5, Some(1.3)));
+        // Unset keys keep their defaults.
+        assert_eq!((g.split_at, g.merge_distance, g.auto), (30, None, false));
+    }
+
+    #[test]
+    fn growth_settings_are_checked() {
+        let mut cfg = AppConfig::build(None, no_env()).unwrap();
+        cfg.ltm.growth.min_cluster = 1;
+        cfg.ltm.growth.merge_distance = Some(-1.0);
+        let err = cfg.validate().unwrap_err().to_string();
+        assert!(err.contains("ltm.growth.min_cluster"), "{err}");
+        assert!(err.contains("ltm.growth.merge_distance"), "{err}");
     }
 
     /// §6: a Kafka client secret can come from the environment

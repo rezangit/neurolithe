@@ -8,7 +8,13 @@ Since 0.9.0 the work follows this list; the LoCoMo benchmark is a
 regression check run once per release, not a target (see the 0.9.0 notes in
 `CHANGELOG.md`).
 
-## 1. Reference resolver (memory → original document)
+## 1. Reference resolver (memory → original document) — ✅ done (outside this crate)
+
+Resolved by a companion document-store MCP server that owns the originals
+(JARVIS's `ledger-mcp`: `get_document` / `get_original` by `dataId`).
+NeuroLithe stays reference-returning; no fetch capability in this crate.
+
+<details><summary>Original note</summary>
 
 Retrieval is **reference-returning**: `recall_ltm` / `query_memory` hand back a
 `dataId` + provenance, but nothing in this crate can turn a `dataId` back into
@@ -19,6 +25,8 @@ the original bytes. Close the loop with a fetch surface so an agent can go
   store / local path by `dataId`), or a companion document-store MCP server
   that owns the originals. Bonus: have the `inspect` tool's `trace` view include a ready-made
   fetch URI.
+
+</details>
 
 ## 2. Sharper concept placement — ✅ done (0.10.0)
 
@@ -34,13 +42,19 @@ the original bytes. Close the loop with a fetch surface so an agent can go
   with, 1.10 without, for `text-embedding-004`); a per-branch or
   self-calibrating cutoff would remove that choice.
 
-## 3. Smart tree growth (AI-grown concepts)
+## 3. Smart tree growth (AI-grown concepts) — ✅ done (0.11.0)
 
-V2 only does best-match-or-inbox; it never grows the tree. Add growth rules:
-split a fat node, merge similar branches, and **spawn new concepts**
-from clusters of inbox documents (reusing the conflict-resolver's
-assimilate/modify/create idea at the branch level). This is the real fix for the
-inbox tail and for concept coarseness.
+- `neurolithe grow`: spawns branches from groups of loose documents
+  (inbox or barely filed), splits a full branch into sub-branches, merges
+  near-identical grown concepts and removes empty ones. Groups come from
+  average linkage on centred stored embeddings; the chat model names each
+  group; a proposal is kept only if placement would file enough documents
+  under it. `[ltm.growth] auto` runs it at daemon start.
+- `neurolithe eval-growth` scores it on the labelled set (held-out branches).
+- Left open: growth recovers about half of a missing branch's documents on
+  the labelled set (five of ten branches; family, home, work, learning and
+  insurance not recovered). Grouping on document embeddings separates
+  branches only moderately (AUC 0.78 centred).
 
 ## 4. Document-subject graph links (cluster recall) — partly done
 

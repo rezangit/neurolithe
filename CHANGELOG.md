@@ -3,6 +3,53 @@
 All notable changes to NeuroLithe are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.11.0] — 2026-12-09
+
+Closes ROADMAP item 3 (smart tree growth); marks item 1 (reference
+resolver) done — originals are resolved by a companion document-store MCP
+server, and NeuroLithe stays reference-returning. Growth is opt-in: nothing
+changes until `neurolithe grow` runs or `[ltm.growth] auto = true`. No
+migration (new `meta` keys only); no model calls in search, placement or
+ingestion.
+
+### Added
+
+- **`neurolithe grow [--dry-run] [--list] [--cluster-distance <d>]`**:
+  groups documents by meaning (average linkage over stored embeddings,
+  mean-centred), names each group with the chat model, and creates grown
+  concepts — a new top-level branch from loose documents (inbox, or filed
+  beyond 0.9 × the cutoff), a sub-branch inside a branch of at least
+  `split_at` documents — when placement would file at least `min_cluster`
+  documents under it. A new concept within 1.3 × `merge_distance` of an
+  existing branch nests under it. Then moves the documents, merges grown
+  concepts within `merge_distance` and removes empty ones. Configured
+  branches are never merged or removed. Idempotent; a dry run records the
+  names so the real run reuses them.
+- **`[ltm.growth]`**: `min_cluster` (4), `cluster_distance` (1.25),
+  `split_at` (30), `merge_distance` (0.50 for `text-embedding-004`, else
+  `placement_max_distance` × 0.45), `auto` (false).
+- **`neurolithe eval-growth <set.json> [--cache] [--chat] [--cutoff]
+  [--verbose]`**: holds each branch of a labelled set out in turn. On
+  `eval/placement.json` (Claude + `text-embedding-004`): five of ten
+  held-out branches recovered (money, health, vehicles, admin, travel; 32
+  of 85 documents), no spurious branch.
+- `ChatModel::describe_concept` (OpenAI, Gemini, Anthropic).
+
+### Changed
+
+- Grown concepts record their definition (`concept_definition:<id>` in
+  `meta`); `reembed` and start-up re-embed them from it like configured
+  branches. A hard reset removes them and the recorded drafts.
+
+### Cost
+
+- Per turn and per document: unchanged (growth runs only on demand or at
+  start). Search latency unchanged.
+- Per growth run: one chat call per group considered (at most a few
+  hundred input tokens each: up to 12 document titles and short summaries)
+  and 1 + examples embedding calls per named group. On the JARVIS store
+  (192 documents): 6 chat and 35 embedding calls; a repeat run 0 chat calls.
+
 ## [0.10.0] — 2026-12-09
 
 Closes ROADMAP item 2 (sharper concept placement). Long-term branches can

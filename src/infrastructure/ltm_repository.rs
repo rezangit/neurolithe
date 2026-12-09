@@ -172,6 +172,10 @@ fn concept_identity_key(node_id: i64) -> String {
     format!("concept_identity:{node_id}")
 }
 
+fn concept_definition_key(node_id: i64) -> String {
+    format!("concept_definition:{node_id}")
+}
+
 impl LtmRepository for SqliteLtmRepository {
     /// Seeds `root`, the inbox, and each configured branch by *path*, creating
     /// only what is missing. Branch summaries are the curated definition of the
@@ -239,6 +243,8 @@ impl LtmRepository for SqliteLtmRepository {
         tx.execute("DELETE FROM tree_nodes", [])?;
         if table_exists(&tx, "meta")? {
             tx.execute("DELETE FROM meta WHERE key LIKE 'concept_identity:%'", [])?;
+            tx.execute("DELETE FROM meta WHERE key LIKE 'concept_definition:%'", [])?;
+            tx.execute("DELETE FROM meta WHERE key LIKE 'growth_draft:%'", [])?;
         }
         tx.commit()?;
         Ok(())
@@ -639,6 +645,94 @@ impl LtmRepository for SqliteLtmRepository {
         Ok(())
     }
 
+    fn concept_vectors(&self) -> Result<Vec<crate::domain::ltm::ConceptVector>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT n.id, n.name, n.summary, n.kind, n.permanent, n.created_at, n.updated_at,
+                    (SELECT MIN(e.parent_id) FROM tree_edges e WHERE e.child_id = n.id),
+                    v.embedding
+             FROM tree_nodes n JOIN vec_ltm v ON v.node_id = n.id
+             WHERE n.kind IN ('spine', 'grown')
+             ORDER BY n.id",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                Self::row_to_node(row)?,
+                row.get::<_, Option<i64>>(7)?,
+                row.get::<_, Vec<u8>>(8)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (node, parent, blob) = row?;
+            out.push((node, parent, from_blob(&blob)?));
+        }
+        Ok(out)
+    }
+
+    fn create_grown_concept(
+        &self,
+        parent: i64,
+        name: &str,
+        definition: &str,
+        embedding: &[f32],
+    ) -> Result<i64> {
+        self.ensure_meta()?;
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "INSERT INTO tree_nodes (name, summary, kind, permanent) VALUES (?1, '', 'grown', 1)",
+            params![name],
+        )?;
+        let id = tx.last_insert_rowid();
+        tx.execute(
+            "INSERT INTO tree_edges (parent_id, child_id) VALUES (?1, ?2)",
+            params![parent, id],
+        )?;
+        tx.execute(
+            "INSERT INTO vec_ltm(node_id, embedding) VALUES (?1, ?2)",
+            params![id, as_blob(embedding)],
+        )?;
+        for key in [concept_identity_key(id), concept_definition_key(id)] {
+            tx.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
+                params![key, definition],
+            )?;
+        }
+        tx.commit()?;
+        Ok(id)
+    }
+
+    fn growth_drafts(&self) -> Result<Vec<(String, String)>> {
+        self.ensure_meta()?;
+        let mut stmt = self.conn.prepare(
+            "SELECT substr(key, 14), value FROM meta WHERE key LIKE 'growth_draft:%' ORDER BY key",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    fn put_growth_drafts(&self, drafts: &[(String, String)]) -> Result<()> {
+        self.ensure_meta()?;
+        let tx = self.conn.unchecked_transaction()?;
+        for (key, value) in drafts {
+            tx.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
+                params![format!("growth_draft:{key}"), value],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn concept_definitions(&self) -> Result<Vec<(i64, String)>> {
+        self.ensure_meta()?;
+        let mut stmt = self.conn.prepare(
+            "SELECT CAST(substr(key, 20) AS INTEGER), value FROM meta
+             WHERE key LIKE 'concept_definition:%' ORDER BY 1",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
     fn single_parent_leaves(&self) -> Result<Vec<(i64, i64, Vec<f32>)>> {
         let mut stmt = self.conn.prepare(
             "SELECT vl.node_id, MIN(e.parent_id), vl.embedding
@@ -696,6 +790,14 @@ impl LtmRepository for SqliteLtmRepository {
             params![node_id],
         )?;
         tx.execute("DELETE FROM tree_nodes WHERE id = ?1", params![node_id])?;
+        if table_exists(&tx, "meta")? {
+            for key in [
+                concept_identity_key(node_id),
+                concept_definition_key(node_id),
+            ] {
+                tx.execute("DELETE FROM meta WHERE key = ?1", params![key])?;
+            }
+        }
         for (id, summary) in summaries {
             tx.execute(
                 "UPDATE tree_nodes SET summary = ?1, updated_at = CURRENT_TIMESTAMP WHERE id = ?2",
