@@ -510,16 +510,22 @@ does not say.
 \"this past weekend\", \"last summer\") or absolute (\"in May\", \"June 14th\", \"2020\"), keep it \
 in the fact as said and copy it, word for word, into \"when\". Do not work out dates yourself: they \
 are computed from the message date. \"when\" is null when the fact has no time expression.{questions}
-            Entities: in \"relationships\", list what the fact is about that other facts could share: \
-a person; a group of people (\"Ana's kids\", \"Ana's family\", a team or club); a place; an \
-organization; an activity (\"pottery\", \"camping\"); a topic; a named event (\"the charity 5K\"); \
-a specific named or owned thing (\"Ana's violin\"). Include the person the fact is about. Do not \
-list a description of a photo or picture, an abstract phrase (\"family time\", \"support\", \
-\"special moments\"), or a restatement of the fact. A fact with nothing of that kind lists only its \
-people.
+            Entities: in \"relationships\", list the people and the specific things the fact \
+mentions that a later message could mention again: a person; a group of people (\"Ana's kids\", \
+\"Ana's family\", a team or club); a place (\"Pine Lake\", \"the science museum\"); an \
+organization; an event or outing (\"Ana's road trip\", \"the charity 5K\", \"Ben's birthday \
+party\"); an activity (\"pottery\", \"kayaking\"); a title of a book, song, film or game; an object \
+someone owns, made or wants (\"Ana's violin\", \"the clay owl\"); a pet. List every one of them, \
+not only the people or the family: a fact about a kayaking trip to Pine Lake with the kids lists the \
+kids, kayaking and Pine Lake. Use the same name each time the same event or thing comes up. Include \
+the person the fact is about. Do not list a description of a photo or picture, an abstract phrase \
+(\"family time\", \"support\", \"special moments\"), or a restatement of the fact. A fact with \
+nothing of that kind lists only its people.
             Entity names: \"target_entity\" is the shortest name that identifies it. A group or thing \
 that belongs to someone takes its owner's name (\"Ana's kids\", not \"kids\", when whose kids is \
-known; \"Ana's family\", not \"family\"). When the input lists known entities and one of them means \
+known; \"Ana's family\", not \"family\"). \"The kids\", \"our family\" or \"we\" said by Ana \
+are Ana's (\"Ana's kids\", \"Ana's family\"), not those of someone she mentions. When the input lists \
+known entities and one of them means \
 the same thing, use its name exactly as listed; write a new name only when none fits. Never use a \
 known name for a different person or thing because the names look alike.
             \"type\" is one of person, group, place, organization, event, activity, topic, thing. \

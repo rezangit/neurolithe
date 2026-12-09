@@ -752,6 +752,50 @@ mod tests {
         }
     }
 
+    /// Questions are off by default (0.9), and questions a store already
+    /// holds stay searchable with it off: a fact stored with questions (as
+    /// 0.6–0.8 did) keeps them when a later turn reinforces it, and a
+    /// keyword only its questions contain still finds it.
+    #[tokio::test]
+    async fn stored_questions_survive_and_are_searched_with_questions_off() {
+        assert!(!crate::domain::tuning::Learning::default().questions);
+        let (app, o) = opts_app(false);
+        app.store_explicit_fact(
+            "t",
+            "Ana took her kids to a pottery workshop.",
+            &[],
+            &["Which hobby does Ana share with her children?".into()],
+            &FactLinks::default(),
+            "reality",
+        )
+        .await
+        .unwrap();
+        app.push_dialogue_at("t", "s", "Ana: pottery!", "reality", Some("2023-10-20"))
+            .await
+            .unwrap();
+        assert!(!o.seen.lock().unwrap()[0].0, "the extractor was asked");
+        let export = app
+            .memory_repo
+            .export_tenant(&TenantId("t".into()))
+            .unwrap()
+            .to_string();
+        assert!(export.contains("Which hobby does Ana share"), "{export}");
+        // "hobby" is in no fact text, only in the stored question.
+        let hits = app
+            .query_memory(
+                "t",
+                "hobby",
+                &TimeFilter::default(),
+                &["reality".to_string()],
+            )
+            .await
+            .unwrap();
+        assert!(
+            hits.iter().any(|h| h.fact.contains("pottery workshop")),
+            "{hits:?}"
+        );
+    }
+
     /// The second turn's extractor input lists the entities the first one
     /// stored, so the extractor can reuse their names.
     #[tokio::test]

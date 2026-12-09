@@ -108,6 +108,14 @@ pub enum Command {
         /// Also list every turn with the facts stored from it
         #[arg(long)]
         facts: bool,
+        /// Only the search variants whose name contains one of these
+        /// (comma-separated; default: all)
+        #[arg(long, value_delimiter = ',')]
+        variants: Vec<String>,
+        /// Keep the ingested store in this file and, when it already holds
+        /// the set, search it again without ingesting (no model calls)
+        #[arg(long)]
+        store: Option<PathBuf>,
     },
     /// Print the MCP tool reference: Markdown (the docs page) or the
     /// `tools/list` JSON. Reads no config.
@@ -244,6 +252,8 @@ pub fn main_entry() -> Result<i32> {
             k,
             verbose,
             facts,
+            variants,
+            store,
         }) => {
             let config = load_config(&opts)?;
             run_local(eval_command(
@@ -254,6 +264,8 @@ pub fn main_entry() -> Result<i32> {
                 k,
                 verbose,
                 facts,
+                variants,
+                store,
                 &mut std::io::stdout(),
             ))?;
             Ok(0)
@@ -667,6 +679,56 @@ pub async fn enrich_command(config: &AppConfig, out: &mut dyn Write) -> Result<(
     Ok(())
 }
 
+/// The search variants `neurolithe eval` compares, on one store. Unnamed
+/// settings come from the configuration.
+fn eval_variants() -> Vec<(String, crate::domain::models::RecallOptions)> {
+    use crate::domain::models::RecallOptions;
+    use crate::domain::selection::Selection;
+    let cap = |turn_cap| {
+        Some(Selection {
+            turn_cap,
+            ..Selection::default()
+        })
+    };
+    let v = |name: &str, graph: bool, seeds: usize, turn_cap: usize| {
+        (
+            name.to_string(),
+            RecallOptions {
+                graph: Some(graph),
+                graph_seed_hits: Some(seeds),
+                selection: cap(turn_cap),
+                ..Default::default()
+            },
+        )
+    };
+    vec![
+        ("configured".to_string(), RecallOptions::default()),
+        v("no turn cap, graph off", false, 0, 0),
+        v("no turn cap, graph on", true, 0, 0),
+        v(
+            "no turn cap, graph on, seeded from the top 3 hits",
+            true,
+            3,
+            0,
+        ),
+        v(
+            "no turn cap, graph on, seeded from the top 10 hits",
+            true,
+            10,
+            0,
+        ),
+        v("turn cap 1, graph off", false, 0, 1),
+        v("turn cap 1, graph on", true, 0, 1),
+        v(
+            "turn cap 1, graph on, seeded from the top 3 hits",
+            true,
+            3,
+            1,
+        ),
+        v("turn cap 2, graph on", true, 0, 2),
+    ]
+}
+
 /// `neurolithe eval`: see [`Command::Eval`] and `application::eval`.
 #[allow(clippy::too_many_arguments)]
 pub async fn eval_command(
@@ -677,10 +739,11 @@ pub async fn eval_command(
     ks: Vec<usize>,
     verbose: bool,
     facts: bool,
+    variants: Vec<String>,
+    store: Option<PathBuf>,
     out: &mut dyn Write,
 ) -> Result<()> {
     use crate::application::eval::{EvalConfig, EvalSet, HashEmbedder, run_eval};
-    use crate::domain::models::RecallOptions;
     let set = EvalSet::from_json(
         &std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?,
     )?;
@@ -708,39 +771,11 @@ pub async fn eval_command(
         ranking,
         thresholds,
         learning: config.learning(),
-        modes: vec![
-            (
-                "graph leg off".into(),
-                RecallOptions {
-                    graph: Some(false),
-                    ..Default::default()
-                },
-            ),
-            (
-                "graph leg on".into(),
-                RecallOptions {
-                    graph: Some(true),
-                    graph_seed_hits: Some(0),
-                    ..Default::default()
-                },
-            ),
-            (
-                "graph leg on, seeded from the top 3 hits".into(),
-                RecallOptions {
-                    graph: Some(true),
-                    graph_seed_hits: Some(3),
-                    ..Default::default()
-                },
-            ),
-            (
-                "graph leg on, seeded from the top 10 hits".into(),
-                RecallOptions {
-                    graph: Some(true),
-                    graph_seed_hits: Some(10),
-                    ..Default::default()
-                },
-            ),
-        ],
+        modes: eval_variants()
+            .into_iter()
+            .filter(|(name, _)| variants.is_empty() || variants.iter().any(|v| name.contains(v)))
+            .collect(),
+        store,
     };
     writeln!(
         out,

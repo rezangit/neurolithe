@@ -3067,6 +3067,3288 @@
     }
    ],
    "questions": []
+  },
+  {
+   "id": "lena-theo",
+   "turns": [
+    {
+     "id": "t1",
+     "date": "2026-01-10",
+     "text": "Theo: Happy new year! How were the holidays at your place?"
+    },
+    {
+     "id": "t2",
+     "date": "2026-01-10",
+     "text": "Lena: Busy but lovely. Last Sunday we took the kids ice skating at the outdoor rink downtown; Ivy fell twice and laughed every time.",
+     "facts": [
+      {
+       "fact": "Lena took her kids ice skating at the outdoor rink downtown last Sunday.",
+       "ents": [
+        [
+         "Lena",
+         "person",
+         "did"
+        ],
+        [
+         "Lena's kids",
+         "group",
+         "with"
+        ],
+        [
+         "ice skating",
+         "activity",
+         "did"
+        ],
+        [
+         "outdoor rink downtown",
+         "place",
+         "visited"
+        ]
+       ],
+       "when": "last Sunday"
+      },
+      {
+       "fact": "Lena's daughter Ivy fell twice while ice skating and laughed each time.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "ice skating",
+         "activity",
+         "did"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t3",
+     "date": "2026-01-10",
+     "text": "Lena: Noah has a peanut allergy, so holiday parties are always a bit stressful for our family.",
+     "facts": [
+      {
+       "fact": "Lena's son Noah has a peanut allergy.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "peanut allergy",
+         "thing",
+         "about"
+        ]
+       ]
+      },
+      {
+       "fact": "Holiday parties are stressful for Lena's family because of Noah's allergy.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t4",
+     "date": "2026-01-10",
+     "text": "Theo: That sounds hard. I spent the break reading 'The Salt Road', a novel about desert traders. Couldn't put it down.",
+     "facts": [
+      {
+       "fact": "Theo read the novel 'The Salt Road' over the holiday break and couldn't put it down.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "The Salt Road",
+         "title",
+         "about"
+        ],
+        [
+         "reading",
+         "activity",
+         "did"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t5",
+     "date": "2026-01-10",
+     "text": "Lena: I'll add it to my list. Marco's mother is staying with us until the end of January.",
+     "facts": [
+      {
+       "fact": "Marco's mother is staying with Lena's family until the end of January.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "Marco's mother",
+         "person",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t6",
+     "date": "2026-01-24",
+     "text": "Lena: Our family has decided to save for a bigger car this year; the old one barely fits the four of us.",
+     "facts": [
+      {
+       "fact": "Lena's family is saving for a bigger car this year.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "car",
+         "thing",
+         "plans"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's family has four people.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t7",
+     "date": "2026-01-24",
+     "text": "Theo: Sensible. I signed up for guitar lessons on Thursday evenings.",
+     "facts": [
+      {
+       "fact": "Theo signed up for guitar lessons on Thursday evenings.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "guitar lessons",
+         "activity",
+         "did"
+        ],
+        [
+         "guitar",
+         "thing",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t8",
+     "date": "2026-01-24",
+     "text": "Lena: Ivy started a Saturday pottery class at the community centre. Her first piece was a lopsided little bowl.",
+     "facts": [
+      {
+       "fact": "Lena's daughter Ivy started a Saturday pottery class at the community centre.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "pottery class",
+         "activity",
+         "attended"
+        ],
+        [
+         "community centre",
+         "place",
+         "visited"
+        ]
+       ]
+      },
+      {
+       "fact": "Ivy made a lopsided little bowl in her first pottery class.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "pottery class",
+         "activity",
+         "made"
+        ],
+        [
+         "bowl",
+         "thing",
+         "made"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t9",
+     "date": "2026-01-24",
+     "text": "Lena: Marco has been working night shifts at the hospital all month, so the family barely sees him.",
+     "facts": [
+      {
+       "fact": "Lena's husband Marco works night shifts at the hospital this month.",
+       "ents": [
+        [
+         "Lena's husband Marco",
+         "person",
+         "did"
+        ],
+        [
+         "hospital",
+         "organization",
+         "works_at"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's family rarely sees Marco because of his night shifts.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "Lena's husband Marco",
+         "person",
+         "did"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t10",
+     "date": "2026-02-07",
+     "text": "Theo: How's the family doing?"
+    },
+    {
+     "id": "t11",
+     "date": "2026-02-07",
+     "text": "Lena: Good. Last weekend we all went to the aquarium; the kids stood at the shark tunnel for twenty minutes.",
+     "facts": [
+      {
+       "fact": "Lena's family went to the aquarium last weekend.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "aquarium",
+         "place",
+         "visited"
+        ]
+       ],
+       "when": "last weekend"
+      },
+      {
+       "fact": "Lena's kids watched the shark tunnel at the aquarium for twenty minutes.",
+       "ents": [
+        [
+         "Lena's kids",
+         "group",
+         "with"
+        ],
+        [
+         "aquarium",
+         "place",
+         "visited"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t12",
+     "date": "2026-02-07",
+     "text": "Lena: Ivy lost her first tooth that same night and insisted the tooth fairy would come to the aquarium too.",
+     "facts": [
+      {
+       "fact": "Lena's daughter Ivy lost her first tooth.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "tooth",
+         "thing",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t13",
+     "date": "2026-02-07",
+     "text": "Theo: Ha! I learned my first full song on guitar this week, 'Wild Mountain Thyme'.",
+     "facts": [
+      {
+       "fact": "Theo learned his first full song on guitar, 'Wild Mountain Thyme'.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "guitar",
+         "thing",
+         "did"
+        ],
+        [
+         "Wild Mountain Thyme",
+         "title",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t14",
+     "date": "2026-02-07",
+     "text": "Lena: Our family argues every week about chores. Noah refuses to empty the dishwasher.",
+     "facts": [
+      {
+       "fact": "Lena's family argues every week about chores.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "chores",
+         "thing",
+         "about"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's son Noah refuses to empty the dishwasher.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "chores",
+         "thing",
+         "dislikes"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t15",
+     "date": "2026-02-21",
+     "text": "Lena: I ran my first race last Saturday, the 5K Valentine Run by the river. 31 minutes!",
+     "facts": [
+      {
+       "fact": "Lena ran her first race, the 5K Valentine Run by the river, last Saturday in 31 minutes.",
+       "ents": [
+        [
+         "Lena",
+         "person",
+         "did"
+        ],
+        [
+         "Valentine Run",
+         "event",
+         "attended"
+        ],
+        [
+         "running",
+         "activity",
+         "did"
+        ]
+       ],
+       "when": "last Saturday"
+      }
+     ]
+    },
+    {
+     "id": "t16",
+     "date": "2026-02-21",
+     "text": "Theo: Congratulations! Was the family there?"
+    },
+    {
+     "id": "t17",
+     "date": "2026-02-21",
+     "text": "Lena: Yes, Marco and the kids waited at the finish with a sign. Noah made it himself.",
+     "facts": [
+      {
+       "fact": "Lena's husband Marco and the kids waited at the finish of Lena's race with a sign.",
+       "ents": [
+        [
+         "Lena's husband Marco",
+         "person",
+         "did"
+        ],
+        [
+         "Lena's kids",
+         "group",
+         "with"
+        ],
+        [
+         "Valentine Run",
+         "event",
+         "attended"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's son Noah made a sign for Lena's race.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "sign",
+         "thing",
+         "made"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t18",
+     "date": "2026-02-21",
+     "text": "Theo: Lovely. I finished 'Paper Lanterns', the essay collection you recommended.",
+     "facts": [
+      {
+       "fact": "Theo finished the essay collection 'Paper Lanterns' that Lena recommended.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "Paper Lanterns",
+         "title",
+         "about"
+        ],
+        [
+         "reading",
+         "activity",
+         "did"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t19",
+     "date": "2026-02-21",
+     "text": "Lena: Our family doctor says Noah should see an allergist again in the spring.",
+     "facts": [
+      {
+       "fact": "Lena's family doctor says Noah should see an allergist again in the spring.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "family doctor",
+         "person",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t20",
+     "date": "2026-03-07",
+     "text": "Theo: Any plans for spring break?"
+    },
+    {
+     "id": "t21",
+     "date": "2026-03-07",
+     "text": "Lena: We're thinking about a cabin trip, but the family budget is tight because of the car savings.",
+     "facts": [
+      {
+       "fact": "Lena's family is considering a cabin trip for spring break.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "cabin trip",
+         "event",
+         "plans"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's family budget is tight because they are saving for a car.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "car",
+         "thing",
+         "plans"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t22",
+     "date": "2026-03-07",
+     "text": "Lena: Ivy brought home a clay owl from pottery class; it sits on the kitchen windowsill now.",
+     "facts": [
+      {
+       "fact": "Lena's daughter Ivy made a clay owl in her pottery class.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "pottery class",
+         "activity",
+         "made"
+        ],
+        [
+         "clay owl",
+         "thing",
+         "made"
+        ]
+       ]
+      },
+      {
+       "fact": "Ivy's clay owl sits on the kitchen windowsill.",
+       "ents": [
+        [
+         "clay owl",
+         "thing",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t23",
+     "date": "2026-03-07",
+     "text": "Theo: I'm planning a road trip along the coast in May, two weeks, just me and the old van.",
+     "facts": [
+      {
+       "fact": "Theo is planning a two-week road trip along the coast in May in his old van.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "coast road trip",
+         "event",
+         "plans"
+        ],
+        [
+         "Theo's van",
+         "thing",
+         "owns"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t24",
+     "date": "2026-03-07",
+     "text": "Lena: Marco cooked his grandmother's lasagna for the whole family on Sunday. The kids had thirds.",
+     "facts": [
+      {
+       "fact": "Lena's husband Marco cooked his grandmother's lasagna for the family on Sunday.",
+       "ents": [
+        [
+         "Lena's husband Marco",
+         "person",
+         "did"
+        ],
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "lasagna",
+         "thing",
+         "made"
+        ]
+       ],
+       "when": "Sunday"
+      },
+      {
+       "fact": "Lena's kids had thirds of Marco's lasagna.",
+       "ents": [
+        [
+         "Lena's kids",
+         "group",
+         "with"
+        ],
+        [
+         "lasagna",
+         "thing",
+         "likes"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t25",
+     "date": "2026-03-21",
+     "text": "Lena: Spring break turned out great. Last week we went to the cabin at Fern Lake and took the kids kayaking for the first time.",
+     "facts": [
+      {
+       "fact": "Lena's family stayed at a cabin at Fern Lake over spring break last week.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "Fern Lake",
+         "place",
+         "visited"
+        ],
+        [
+         "cabin trip",
+         "event",
+         "attended"
+        ]
+       ],
+       "when": "last week"
+      },
+      {
+       "fact": "Lena took her kids kayaking for the first time at Fern Lake.",
+       "ents": [
+        [
+         "Lena",
+         "person",
+         "did"
+        ],
+        [
+         "Lena's kids",
+         "group",
+         "with"
+        ],
+        [
+         "kayaking",
+         "activity",
+         "did"
+        ],
+        [
+         "Fern Lake",
+         "place",
+         "visited"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t26",
+     "date": "2026-03-21",
+     "text": "Lena: Noah tipped his kayak over and swam to shore laughing. Ivy refused to get wet.",
+     "facts": [
+      {
+       "fact": "Lena's son Noah tipped his kayak over at Fern Lake and swam to shore.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "kayaking",
+         "activity",
+         "did"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's daughter Ivy refused to get wet while kayaking.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "kayaking",
+         "activity",
+         "dislikes"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t27",
+     "date": "2026-03-21",
+     "text": "Theo: Brilliant. I picked up 'The Glass Orchard' at the library, a mystery set in an apple farm.",
+     "facts": [
+      {
+       "fact": "Theo borrowed 'The Glass Orchard', a mystery set on an apple farm, from the library.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "The Glass Orchard",
+         "title",
+         "about"
+        ],
+        [
+         "library",
+         "place",
+         "visited"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t28",
+     "date": "2026-03-21",
+     "text": "Lena: The family car broke down on the way home, which didn't help the savings plan.",
+     "facts": [
+      {
+       "fact": "Lena's family car broke down on the way home from Fern Lake.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "car",
+         "thing",
+         "owns"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t29",
+     "date": "2026-04-04",
+     "text": "Theo: Did the car get fixed?"
+    },
+    {
+     "id": "t30",
+     "date": "2026-04-04",
+     "text": "Lena: Yes, 600 dollars. Marco now wants the family to bike more instead of driving.",
+     "facts": [
+      {
+       "fact": "Fixing Lena's family car cost 600 dollars.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "car",
+         "thing",
+         "owns"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's husband Marco wants the family to bike more instead of driving.",
+       "ents": [
+        [
+         "Lena's husband Marco",
+         "person",
+         "did"
+        ],
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "biking",
+         "activity",
+         "plans"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t31",
+     "date": "2026-04-04",
+     "text": "Lena: I ran the Spring Hill 10K last Sunday. Hilly, but I finished in 66 minutes.",
+     "facts": [
+      {
+       "fact": "Lena ran the Spring Hill 10K last Sunday and finished in 66 minutes.",
+       "ents": [
+        [
+         "Lena",
+         "person",
+         "did"
+        ],
+        [
+         "Spring Hill 10K",
+         "event",
+         "attended"
+        ],
+        [
+         "running",
+         "activity",
+         "did"
+        ]
+       ],
+       "when": "last Sunday"
+      }
+     ]
+    },
+    {
+     "id": "t32",
+     "date": "2026-04-04",
+     "text": "Theo: Impressive. My guitar teacher has me working on 'Blackbird' now. My fingers hurt.",
+     "facts": [
+      {
+       "fact": "Theo is learning 'Blackbird' on guitar with his teacher.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "Blackbird",
+         "title",
+         "about"
+        ],
+        [
+         "guitar",
+         "thing",
+         "did"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t33",
+     "date": "2026-04-04",
+     "text": "Lena: Ivy's teacher says she is reading two grades above her level.",
+     "facts": [
+      {
+       "fact": "Lena's daughter Ivy reads two grades above her level, says her teacher.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "reading",
+         "activity",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t34",
+     "date": "2026-04-18",
+     "text": "Lena: Saturday we all biked the river trail to the old mill and had a picnic there. Marco's idea worked.",
+     "facts": [
+      {
+       "fact": "Lena's family biked the river trail to the old mill on Saturday and had a picnic there.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "river trail",
+         "place",
+         "visited"
+        ],
+        [
+         "old mill",
+         "place",
+         "visited"
+        ],
+        [
+         "biking",
+         "activity",
+         "did"
+        ]
+       ],
+       "when": "Saturday"
+      },
+      {
+       "fact": "Biking was Marco's idea and it worked for Lena's family.",
+       "ents": [
+        [
+         "Lena's husband Marco",
+         "person",
+         "did"
+        ],
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "biking",
+         "activity",
+         "likes"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t35",
+     "date": "2026-04-18",
+     "text": "Theo: Lovely. Did Noah keep up?"
+    },
+    {
+     "id": "t36",
+     "date": "2026-04-18",
+     "text": "Lena: He raced ahead the whole way. Ivy rode in the trailer and fell asleep.",
+     "facts": [
+      {
+       "fact": "Lena's son Noah raced ahead on the bike ride.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "biking",
+         "activity",
+         "did"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's daughter Ivy rode in the bike trailer and fell asleep.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "bike trailer",
+         "thing",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t37",
+     "date": "2026-04-18",
+     "text": "Lena: Marco's mother called; she wants the family to visit her in Porto this summer.",
+     "facts": [
+      {
+       "fact": "Marco's mother wants Lena's family to visit her in Porto this summer.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "Marco's mother",
+         "person",
+         "about"
+        ],
+        [
+         "Porto",
+         "place",
+         "plans"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t38",
+     "date": "2026-04-18",
+     "text": "Theo: Porto is wonderful. I just finished 'The Glass Orchard'; the ending was a surprise.",
+     "facts": [
+      {
+       "fact": "Theo finished reading 'The Glass Orchard' and found the ending surprising.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "The Glass Orchard",
+         "title",
+         "about"
+        ],
+        [
+         "reading",
+         "activity",
+         "did"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t39",
+     "date": "2026-05-02",
+     "text": "Theo: Leaving on the road trip tomorrow! First stop is the lighthouse at Gull Point.",
+     "facts": [
+      {
+       "fact": "Theo leaves on his coast road trip tomorrow; the first stop is the lighthouse at Gull Point.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "coast road trip",
+         "event",
+         "attended"
+        ],
+        [
+         "Gull Point lighthouse",
+         "place",
+         "plans"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t40",
+     "date": "2026-05-02",
+     "text": "Lena: Safe travels! Our family is doing a bake sale at school next week to raise money for the library.",
+     "facts": [
+      {
+       "fact": "Lena's family is doing a bake sale at school next week to raise money for the library.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "bake sale",
+         "event",
+         "plans"
+        ],
+        [
+         "school",
+         "organization",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t41",
+     "date": "2026-05-02",
+     "text": "Lena: Marco will make his olive bread for it; it's the one thing he bakes.",
+     "facts": [
+      {
+       "fact": "Lena's husband Marco will bake his olive bread for the school bake sale.",
+       "ents": [
+        [
+         "Lena's husband Marco",
+         "person",
+         "did"
+        ],
+        [
+         "olive bread",
+         "thing",
+         "made"
+        ],
+        [
+         "bake sale",
+         "event",
+         "plans"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t42",
+     "date": "2026-05-02",
+     "text": "Lena: Noah's allergist appointment is finally booked for June.",
+     "facts": [
+      {
+       "fact": "Lena's son Noah has an allergist appointment booked for June.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "allergist",
+         "person",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t43",
+     "date": "2026-05-09",
+     "text": "Theo: Made it to Gull Point. Climbed the lighthouse at sunset, 212 steps.",
+     "facts": [
+      {
+       "fact": "Theo climbed the 212 steps of the Gull Point lighthouse at sunset on his road trip.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "Gull Point lighthouse",
+         "place",
+         "visited"
+        ],
+        [
+         "coast road trip",
+         "event",
+         "attended"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t44",
+     "date": "2026-05-09",
+     "text": "Lena: Beautiful! The bake sale raised 340 dollars; Marco's olive bread sold out first.",
+     "facts": [
+      {
+       "fact": "The school bake sale raised 340 dollars.",
+       "ents": [
+        [
+         "bake sale",
+         "event",
+         "about"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's husband Marco's olive bread sold out first at the bake sale.",
+       "ents": [
+        [
+         "Lena's husband Marco",
+         "person",
+         "did"
+        ],
+        [
+         "olive bread",
+         "thing",
+         "made"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t45",
+     "date": "2026-05-09",
+     "text": "Lena: Ivy made a little vase in pottery for her grandmother's birthday.",
+     "facts": [
+      {
+       "fact": "Lena's daughter Ivy made a little vase in pottery class for her grandmother's birthday.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "pottery class",
+         "activity",
+         "made"
+        ],
+        [
+         "vase",
+         "thing",
+         "made"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t46",
+     "date": "2026-05-09",
+     "text": "Theo: Next I'm heading to the tide pools at Seal Cove.",
+     "facts": [
+      {
+       "fact": "Theo is heading next to the tide pools at Seal Cove on his road trip.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "Seal Cove",
+         "place",
+         "plans"
+        ],
+        [
+         "coast road trip",
+         "event",
+         "attended"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t47",
+     "date": "2026-05-14",
+     "text": "Theo: Seal Cove was amazing, saw an octopus in a tide pool. Then two nights camping at Redwood Flats.",
+     "facts": [
+      {
+       "fact": "Theo saw an octopus in a tide pool at Seal Cove on his road trip.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "Seal Cove",
+         "place",
+         "visited"
+        ],
+        [
+         "coast road trip",
+         "event",
+         "attended"
+        ]
+       ]
+      },
+      {
+       "fact": "Theo camped two nights at Redwood Flats on his road trip.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "Redwood Flats",
+         "place",
+         "visited"
+        ],
+        [
+         "coast road trip",
+         "event",
+         "attended"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t48",
+     "date": "2026-05-14",
+     "text": "Lena: Jealous! Here the family is stuck in exam season; Noah has spelling tests every day.",
+     "facts": [
+      {
+       "fact": "Lena's family is in exam season.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's son Noah has spelling tests every day.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "spelling tests",
+         "thing",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t49",
+     "date": "2026-05-14",
+     "text": "Lena: Marco grilled salmon for the family last night to celebrate Noah's test scores.",
+     "facts": [
+      {
+       "fact": "Lena's husband Marco grilled salmon for the family to celebrate Noah's test scores.",
+       "ents": [
+        [
+         "Lena's husband Marco",
+         "person",
+         "did"
+        ],
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "salmon",
+         "thing",
+         "made"
+        ]
+       ],
+       "when": "last night"
+      }
+     ]
+    },
+    {
+     "id": "t50",
+     "date": "2026-05-14",
+     "text": "Theo: Well deserved. I'm reading 'North of Quiet' by the campfire, a memoir about a lighthouse keeper.",
+     "facts": [
+      {
+       "fact": "Theo is reading 'North of Quiet', a memoir about a lighthouse keeper.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "North of Quiet",
+         "title",
+         "about"
+        ],
+        [
+         "reading",
+         "activity",
+         "did"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t51",
+     "date": "2026-05-20",
+     "text": "Theo: Last big stop: the harbour town of Port Ellis, great fish market. Heading home Sunday.",
+     "facts": [
+      {
+       "fact": "Theo visited the harbour town of Port Ellis and its fish market on his road trip.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "Port Ellis",
+         "place",
+         "visited"
+        ],
+        [
+         "coast road trip",
+         "event",
+         "attended"
+        ]
+       ]
+      },
+      {
+       "fact": "Theo heads home from his road trip on Sunday.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "coast road trip",
+         "event",
+         "attended"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t52",
+     "date": "2026-05-20",
+     "text": "Lena: Our family went bowling on Friday for Noah's birthday; Ivy beat everyone with the bumpers up.",
+     "facts": [
+      {
+       "fact": "Lena's family went bowling on Friday for Noah's birthday.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "bowling",
+         "activity",
+         "did"
+        ]
+       ],
+       "when": "Friday"
+      },
+      {
+       "fact": "Lena's daughter Ivy won at bowling with the bumpers up.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "bowling",
+         "activity",
+         "did"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t53",
+     "date": "2026-05-20",
+     "text": "Lena: Noah turned nine. He wants a microscope more than anything.",
+     "facts": [
+      {
+       "fact": "Lena's son Noah turned nine.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's son Noah wants a microscope.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "microscope",
+         "thing",
+         "likes"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t54",
+     "date": "2026-05-20",
+     "text": "Theo: Give him my best. My van needs new tyres after all those miles.",
+     "facts": [
+      {
+       "fact": "Theo's van needs new tyres after the road trip.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "Theo's van",
+         "thing",
+         "owns"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t55",
+     "date": "2026-06-03",
+     "text": "Lena: Welcome back! How was the end of the trip?"
+    },
+    {
+     "id": "t56",
+     "date": "2026-06-03",
+     "text": "Theo: Good. Coming home I stopped one night in the vineyard valley at Alder Creek.",
+     "facts": [
+      {
+       "fact": "On the way home from his road trip, Theo stopped one night in the vineyard valley at Alder Creek.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "Alder Creek",
+         "place",
+         "visited"
+        ],
+        [
+         "coast road trip",
+         "event",
+         "attended"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t57",
+     "date": "2026-06-03",
+     "text": "Lena: Noah's allergist visit went well; the allergy is milder than before.",
+     "facts": [
+      {
+       "fact": "Lena's son Noah's peanut allergy is milder than before, the allergist says.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "peanut allergy",
+         "thing",
+         "about"
+        ],
+        [
+         "allergist",
+         "person",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t58",
+     "date": "2026-06-03",
+     "text": "Lena: The family has started a Sunday board game night. Marco always wins at Ticket to Ride.",
+     "facts": [
+      {
+       "fact": "Lena's family started a Sunday board game night.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "board game night",
+         "activity",
+         "did"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's husband Marco always wins at Ticket to Ride.",
+       "ents": [
+        [
+         "Lena's husband Marco",
+         "person",
+         "did"
+        ],
+        [
+         "Ticket to Ride",
+         "title",
+         "likes"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t59",
+     "date": "2026-06-03",
+     "text": "Theo: I learned 'Here Comes the Sun' on guitar during the trip, played it at the campsite.",
+     "facts": [
+      {
+       "fact": "Theo learned 'Here Comes the Sun' on guitar and played it at a campsite during his road trip.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "Here Comes the Sun",
+         "title",
+         "about"
+        ],
+        [
+         "guitar",
+         "thing",
+         "did"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t60",
+     "date": "2026-06-17",
+     "text": "Lena: School's out. Last weekend we took the kids to the science museum; Noah spent an hour at the microscope station.",
+     "facts": [
+      {
+       "fact": "Lena took her kids to the science museum last weekend.",
+       "ents": [
+        [
+         "Lena",
+         "person",
+         "did"
+        ],
+        [
+         "Lena's kids",
+         "group",
+         "with"
+        ],
+        [
+         "science museum",
+         "place",
+         "visited"
+        ]
+       ],
+       "when": "last weekend"
+      },
+      {
+       "fact": "Lena's son Noah spent an hour at the microscope station at the science museum.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "science museum",
+         "place",
+         "visited"
+        ],
+        [
+         "microscope",
+         "thing",
+         "likes"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t61",
+     "date": "2026-06-17",
+     "text": "Theo: Did you get him a microscope for his birthday in the end?"
+    },
+    {
+     "id": "t62",
+     "date": "2026-06-17",
+     "text": "Lena: Marco did. Now the family kitchen is full of slides of onion skin.",
+     "facts": [
+      {
+       "fact": "Lena's husband Marco gave Noah a microscope for his birthday.",
+       "ents": [
+        [
+         "Lena's husband Marco",
+         "person",
+         "did"
+        ],
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "microscope",
+         "thing",
+         "owns"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's family kitchen is full of microscope slides of onion skin.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "microscope",
+         "thing",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t63",
+     "date": "2026-06-17",
+     "text": "Lena: Ivy's pottery class had a show; she displayed a blue fish plate.",
+     "facts": [
+      {
+       "fact": "Lena's daughter Ivy displayed a blue fish plate at her pottery class show.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "pottery class",
+         "activity",
+         "made"
+        ],
+        [
+         "fish plate",
+         "thing",
+         "made"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t64",
+     "date": "2026-06-17",
+     "text": "Theo: I need a new book for summer. Just started 'Iron and Honey', a beekeeping novel.",
+     "facts": [
+      {
+       "fact": "Theo started reading 'Iron and Honey', a beekeeping novel.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "Iron and Honey",
+         "title",
+         "about"
+        ],
+        [
+         "reading",
+         "activity",
+         "did"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t65",
+     "date": "2026-07-01",
+     "text": "Theo: Is the Porto trip on?"
+    },
+    {
+     "id": "t66",
+     "date": "2026-07-01",
+     "text": "Lena: Yes, we fly on the 20th. The family is nervous about Noah's allergy on the plane.",
+     "facts": [
+      {
+       "fact": "Lena's family flies to Porto on July 20th.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "Porto",
+         "place",
+         "plans"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's family is nervous about Noah's allergy on the plane.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "peanut allergy",
+         "thing",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t67",
+     "date": "2026-07-01",
+     "text": "Lena: Marco made paella for the family on Sunday as practice for cooking at his mother's.",
+     "facts": [
+      {
+       "fact": "Lena's husband Marco made paella for the family on Sunday.",
+       "ents": [
+        [
+         "Lena's husband Marco",
+         "person",
+         "did"
+        ],
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "paella",
+         "thing",
+         "made"
+        ]
+       ],
+       "when": "Sunday"
+      }
+     ]
+    },
+    {
+     "id": "t68",
+     "date": "2026-07-01",
+     "text": "Lena: I signed up for a half marathon in October. Training starts now.",
+     "facts": [
+      {
+       "fact": "Lena signed up for a half marathon in October.",
+       "ents": [
+        [
+         "Lena",
+         "person",
+         "did"
+        ],
+        [
+         "half marathon",
+         "event",
+         "plans"
+        ],
+        [
+         "running",
+         "activity",
+         "plans"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t69",
+     "date": "2026-07-01",
+     "text": "Theo: Good luck! Ivy still doing pottery?"
+    },
+    {
+     "id": "t70",
+     "date": "2026-07-01",
+     "text": "Lena: Summer break for the class, but she's asking for a pottery wheel.",
+     "facts": [
+      {
+       "fact": "Lena's daughter Ivy wants a pottery wheel.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "pottery wheel",
+         "thing",
+         "likes"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t71",
+     "date": "2026-07-15",
+     "text": "Lena: Last Saturday I did the Lakeside 8K as a training run, 47 minutes.",
+     "facts": [
+      {
+       "fact": "Lena ran the Lakeside 8K last Saturday as a training run in 47 minutes.",
+       "ents": [
+        [
+         "Lena",
+         "person",
+         "did"
+        ],
+        [
+         "Lakeside 8K",
+         "event",
+         "attended"
+        ],
+        [
+         "running",
+         "activity",
+         "did"
+        ]
+       ],
+       "when": "last Saturday"
+      }
+     ]
+    },
+    {
+     "id": "t72",
+     "date": "2026-07-15",
+     "text": "Theo: You're getting fast. My guitar teacher says I'm ready to try fingerpicking.",
+     "facts": [
+      {
+       "fact": "Theo's guitar teacher says Theo is ready to try fingerpicking.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "guitar",
+         "thing",
+         "did"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t73",
+     "date": "2026-07-15",
+     "text": "Lena: Our family packed the whole house into four suitcases. Ivy wants to bring her clay owl.",
+     "facts": [
+      {
+       "fact": "Lena's family packed for Porto into four suitcases.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "Porto",
+         "place",
+         "plans"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's daughter Ivy wants to bring her clay owl to Porto.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "clay owl",
+         "thing",
+         "owns"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t74",
+     "date": "2026-07-15",
+     "text": "Lena: Noah is reading about Portuguese ships to prepare.",
+     "facts": [
+      {
+       "fact": "Lena's son Noah is reading about Portuguese ships before the trip.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "reading",
+         "activity",
+         "did"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t75",
+     "date": "2026-08-05",
+     "text": "Theo: How was Porto?"
+    },
+    {
+     "id": "t76",
+     "date": "2026-08-05",
+     "text": "Lena: Wonderful. We took the family on a boat tour of the river and the kids loved the bridges.",
+     "facts": [
+      {
+       "fact": "Lena's family took a boat tour of the river in Porto.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "Porto",
+         "place",
+         "visited"
+        ],
+        [
+         "boat tour",
+         "activity",
+         "did"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's kids loved the bridges on the Porto boat tour.",
+       "ents": [
+        [
+         "Lena's kids",
+         "group",
+         "with"
+        ],
+        [
+         "Porto",
+         "place",
+         "visited"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t77",
+     "date": "2026-08-05",
+     "text": "Lena: Marco's mother taught Ivy to make custard tarts. Noah's allergy was fine the whole time.",
+     "facts": [
+      {
+       "fact": "Marco's mother taught Lena's daughter Ivy to make custard tarts in Porto.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "Marco's mother",
+         "person",
+         "with"
+        ],
+        [
+         "custard tarts",
+         "thing",
+         "made"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's son Noah's allergy was fine during the Porto trip.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "peanut allergy",
+         "thing",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t78",
+     "date": "2026-08-05",
+     "text": "Theo: Sounds perfect. I finished 'Iron and Honey' on the beach last week.",
+     "facts": [
+      {
+       "fact": "Theo finished reading 'Iron and Honey' on the beach last week.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "Iron and Honey",
+         "title",
+         "about"
+        ],
+        [
+         "reading",
+         "activity",
+         "did"
+        ]
+       ],
+       "when": "last week"
+      }
+     ]
+    },
+    {
+     "id": "t79",
+     "date": "2026-08-05",
+     "text": "Lena: The family is jet-lagged, everyone is up at 5am.",
+     "facts": [
+      {
+       "fact": "Lena's family is jet-lagged and up at 5am.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t80",
+     "date": "2026-08-19",
+     "text": "Theo: Recovered from the jet lag?"
+    },
+    {
+     "id": "t81",
+     "date": "2026-08-19",
+     "text": "Lena: Mostly. Marco cooked a Portuguese stew for the family to remember the trip.",
+     "facts": [
+      {
+       "fact": "Lena's husband Marco cooked a Portuguese stew for the family to remember the trip.",
+       "ents": [
+        [
+         "Lena's husband Marco",
+         "person",
+         "did"
+        ],
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "Portuguese stew",
+         "thing",
+         "made"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t82",
+     "date": "2026-08-19",
+     "text": "Lena: Last Sunday we went to the county fair with the kids; Noah won a goldfish at the ring toss.",
+     "facts": [
+      {
+       "fact": "Lena went to the county fair with her kids last Sunday.",
+       "ents": [
+        [
+         "Lena",
+         "person",
+         "did"
+        ],
+        [
+         "Lena's kids",
+         "group",
+         "with"
+        ],
+        [
+         "county fair",
+         "event",
+         "attended"
+        ]
+       ],
+       "when": "last Sunday"
+      },
+      {
+       "fact": "Lena's son Noah won a goldfish at the ring toss at the county fair.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "goldfish",
+         "thing",
+         "owns"
+        ],
+        [
+         "county fair",
+         "event",
+         "attended"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t83",
+     "date": "2026-08-19",
+     "text": "Lena: The goldfish is called Captain. The family now has a pet, Ivy is thrilled.",
+     "facts": [
+      {
+       "fact": "Lena's family's goldfish is called Captain.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "Captain",
+         "pet",
+         "owns"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's daughter Ivy is thrilled the family has a pet.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "Captain",
+         "pet",
+         "likes"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t84",
+     "date": "2026-08-19",
+     "text": "Theo: Ha, welcome Captain. I'm learning 'Vincent' on guitar now, my hardest song yet.",
+     "facts": [
+      {
+       "fact": "Theo is learning 'Vincent' on guitar, his hardest song yet.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "Vincent",
+         "title",
+         "about"
+        ],
+        [
+         "guitar",
+         "thing",
+         "did"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t85",
+     "date": "2026-08-19",
+     "text": "Lena: Our family budget took a hit from Porto, so the car will wait until next year.",
+     "facts": [
+      {
+       "fact": "Lena's family delayed buying a car until next year because of the Porto trip.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "car",
+         "thing",
+         "plans"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t86",
+     "date": "2026-09-02",
+     "text": "Theo: Back to school already?"
+    },
+    {
+     "id": "t87",
+     "date": "2026-09-02",
+     "text": "Lena: Yes. The family's mornings are chaos again; we leave the house at 7:40.",
+     "facts": [
+      {
+       "fact": "Lena's family leaves the house at 7:40 on school mornings.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's family's school mornings are chaotic.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t88",
+     "date": "2026-09-02",
+     "text": "Lena: Noah is in fourth grade now and Ivy started second grade.",
+     "facts": [
+      {
+       "fact": "Lena's son Noah is in fourth grade.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "school",
+         "organization",
+         "about"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's daughter Ivy started second grade.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "school",
+         "organization",
+         "about"
+        ]
+       ]
+      },
+      {
+       "fact": "Both of Lena's kids are back at school.",
+       "ents": [
+        [
+         "Lena's kids",
+         "group",
+         "with"
+        ],
+        [
+         "school",
+         "organization",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t89",
+     "date": "2026-09-02",
+     "text": "Lena: We'd love to take the family skiing this winter, but it's expensive.",
+     "facts": [
+      {
+       "fact": "Lena's family would like to go skiing this winter but finds it expensive.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "skiing",
+         "activity",
+         "plans"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t90",
+     "date": "2026-09-02",
+     "text": "Theo: Skiing is pricey. I've got a pile of books I haven't touched yet.",
+     "facts": [
+      {
+       "fact": "Theo has a pile of books he hasn't read yet.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "reading",
+         "activity",
+         "plans"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t91",
+     "date": "2026-09-16",
+     "text": "Lena: The family has a new rule: no screens at dinner.",
+     "facts": [
+      {
+       "fact": "Lena's family has a rule of no screens at dinner.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "screens",
+         "thing",
+         "dislikes"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t92",
+     "date": "2026-09-16",
+     "text": "Lena: The kids complained for a week, now they actually talk at the table.",
+     "facts": [
+      {
+       "fact": "Lena's kids complained about the no-screens rule for a week.",
+       "ents": [
+        [
+         "Lena's kids",
+         "group",
+         "with"
+        ],
+        [
+         "screens",
+         "thing",
+         "dislikes"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's kids now talk at the dinner table.",
+       "ents": [
+        [
+         "Lena's kids",
+         "group",
+         "with"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t93",
+     "date": "2026-09-16",
+     "text": "Lena: Marco's schedule changed to days, so the family eats together every evening.",
+     "facts": [
+      {
+       "fact": "Lena's husband Marco now works day shifts.",
+       "ents": [
+        [
+         "Lena's husband Marco",
+         "person",
+         "did"
+        ],
+        [
+         "hospital",
+         "organization",
+         "works_at"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's family eats dinner together every evening now.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t94",
+     "date": "2026-09-16",
+     "text": "Theo: That's a big change. Does Ivy still want a pottery wheel?"
+    },
+    {
+     "id": "t95",
+     "date": "2026-09-16",
+     "text": "Lena: Every day. The family agreed she can have one for her birthday if she keeps her room tidy.",
+     "facts": [
+      {
+       "fact": "Lena's family agreed Ivy can have a pottery wheel for her birthday if she keeps her room tidy.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "pottery wheel",
+         "thing",
+         "plans"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t96",
+     "date": "2026-09-30",
+     "text": "Lena: Flu season hit early; the whole family was sick last week.",
+     "facts": [
+      {
+       "fact": "Lena's whole family was sick with the flu last week.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "flu",
+         "thing",
+         "about"
+        ]
+       ],
+       "when": "last week"
+      }
+     ]
+    },
+    {
+     "id": "t97",
+     "date": "2026-09-30",
+     "text": "Lena: Noah missed three days of school and Ivy missed two.",
+     "facts": [
+      {
+       "fact": "Lena's son Noah missed three days of school with the flu.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "school",
+         "organization",
+         "about"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's daughter Ivy missed two days of school with the flu.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "school",
+         "organization",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t98",
+     "date": "2026-09-30",
+     "text": "Lena: My half marathon training is on pause until I feel better.",
+     "facts": [
+      {
+       "fact": "Lena paused her half marathon training while sick.",
+       "ents": [
+        [
+         "Lena",
+         "person",
+         "did"
+        ],
+        [
+         "half marathon",
+         "event",
+         "plans"
+        ],
+        [
+         "running",
+         "activity",
+         "plans"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t99",
+     "date": "2026-09-30",
+     "text": "Theo: Get well. I bought a capo for the guitar, small luxury.",
+     "facts": [
+      {
+       "fact": "Theo bought a capo for his guitar.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "guitar",
+         "thing",
+         "owns"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t100",
+     "date": "2026-10-14",
+     "text": "Lena: The family is planning Halloween costumes. Noah wants to be a microscope, of course.",
+     "facts": [
+      {
+       "fact": "Lena's family is planning Halloween costumes.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "Halloween",
+         "event",
+         "plans"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's son Noah wants to dress up as a microscope for Halloween.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "Halloween",
+         "event",
+         "plans"
+        ],
+        [
+         "microscope",
+         "thing",
+         "likes"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t101",
+     "date": "2026-10-14",
+     "text": "Lena: Ivy wants to be a goldfish like Captain.",
+     "facts": [
+      {
+       "fact": "Lena's daughter Ivy wants to dress up as a goldfish for Halloween.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "Captain",
+         "pet",
+         "likes"
+        ],
+        [
+         "Halloween",
+         "event",
+         "plans"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t102",
+     "date": "2026-10-14",
+     "text": "Lena: Marco's mother is coming to stay with the family for Christmas.",
+     "facts": [
+      {
+       "fact": "Marco's mother is coming to stay with Lena's family for Christmas.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "Marco's mother",
+         "person",
+         "plans"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t103",
+     "date": "2026-10-14",
+     "text": "Lena: Our family has been arguing about whether to get a dog too.",
+     "facts": [
+      {
+       "fact": "Lena's family is arguing about whether to get a dog.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "dog",
+         "pet",
+         "plans"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t104",
+     "date": "2026-10-14",
+     "text": "Theo: A dog and a goldfish? Brave."
+    },
+    {
+     "id": "t105",
+     "date": "2026-10-28",
+     "text": "Lena: We decided against the dog for now; the family has enough going on.",
+     "facts": [
+      {
+       "fact": "Lena's family decided against getting a dog for now.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "dog",
+         "pet",
+         "dislikes"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t106",
+     "date": "2026-10-28",
+     "text": "Lena: The kids' school asked parents to volunteer for the winter concert.",
+     "facts": [
+      {
+       "fact": "Lena's kids' school asked parents to volunteer for the winter concert.",
+       "ents": [
+        [
+         "Lena's kids",
+         "group",
+         "with"
+        ],
+        [
+         "winter concert",
+         "event",
+         "plans"
+        ],
+        [
+         "school",
+         "organization",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t107",
+     "date": "2026-10-28",
+     "text": "Lena: Marco volunteered to run the sound for the concert.",
+     "facts": [
+      {
+       "fact": "Lena's husband Marco volunteered to run the sound for the school winter concert.",
+       "ents": [
+        [
+         "Lena's husband Marco",
+         "person",
+         "did"
+        ],
+        [
+         "winter concert",
+         "event",
+         "plans"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t108",
+     "date": "2026-10-28",
+     "text": "Lena: The family calendar on the fridge is completely full until December.",
+     "facts": [
+      {
+       "fact": "Lena's family calendar on the fridge is full until December.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "family calendar",
+         "thing",
+         "owns"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t109",
+     "date": "2026-10-28",
+     "text": "Lena: Noah wants to join a chess club; Ivy wants to join anything Noah joins.",
+     "facts": [
+      {
+       "fact": "Lena's son Noah wants to join a chess club.",
+       "ents": [
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ],
+        [
+         "chess club",
+         "organization",
+         "plans"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's daughter Ivy wants to join whatever Noah joins.",
+       "ents": [
+        [
+         "Lena's daughter Ivy",
+         "person",
+         "about"
+        ],
+        [
+         "Lena's son Noah",
+         "person",
+         "about"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t110",
+     "date": "2026-11-11",
+     "text": "Lena: Our family's heating broke during the first cold night.",
+     "facts": [
+      {
+       "fact": "Lena's family's heating broke during the first cold night.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "heating",
+         "thing",
+         "owns"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t111",
+     "date": "2026-11-11",
+     "text": "Lena: The repair cost 900 dollars, so the family budget is tight again.",
+     "facts": [
+      {
+       "fact": "The heating repair cost Lena's family 900 dollars.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "heating",
+         "thing",
+         "owns"
+        ]
+       ]
+      },
+      {
+       "fact": "Lena's family budget is tight again after the heating repair.",
+       "ents": [
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t112",
+     "date": "2026-11-11",
+     "text": "Lena: The kids slept in our bed for two nights to keep warm.",
+     "facts": [
+      {
+       "fact": "Lena's kids slept in their parents' bed for two nights to keep warm.",
+       "ents": [
+        [
+         "Lena's kids",
+         "group",
+         "with"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t113",
+     "date": "2026-11-11",
+     "text": "Theo: Ouch. Stay warm. I'm halfway through a new book but I keep forgetting the title.",
+     "facts": [
+      {
+       "fact": "Theo is halfway through a book whose title he keeps forgetting.",
+       "ents": [
+        [
+         "Theo",
+         "person",
+         "did"
+        ],
+        [
+         "reading",
+         "activity",
+         "did"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "id": "t114",
+     "date": "2026-11-11",
+     "text": "Lena: Marco says the family should finally make a proper emergency fund.",
+     "facts": [
+      {
+       "fact": "Lena's husband Marco wants the family to build an emergency fund.",
+       "ents": [
+        [
+         "Lena's husband Marco",
+         "person",
+         "did"
+        ],
+        [
+         "Lena's family",
+         "group",
+         "with"
+        ],
+        [
+         "emergency fund",
+         "thing",
+         "plans"
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "questions": [
+    {
+     "q": "What sports has Lena's family done together?",
+     "evidence": [
+      "t2",
+      "t25",
+      "t34",
+      "t52"
+     ],
+     "group": "aggregate"
+    },
+    {
+     "q": "Which places has Lena's family visited this year?",
+     "evidence": [
+      "t11",
+      "t25",
+      "t34",
+      "t60",
+      "t76",
+      "t82"
+     ],
+     "group": "aggregate"
+    },
+    {
+     "q": "Which books has Theo read?",
+     "evidence": [
+      "t4",
+      "t18",
+      "t38",
+      "t50",
+      "t78"
+     ],
+     "group": "aggregate"
+    },
+    {
+     "q": "What races has Lena run?",
+     "evidence": [
+      "t15",
+      "t31",
+      "t71"
+     ],
+     "group": "aggregate"
+    },
+    {
+     "q": "Where did Theo stop on his road trip?",
+     "evidence": [
+      "t43",
+      "t47",
+      "t51",
+      "t56"
+     ],
+     "group": "aggregate"
+    },
+    {
+     "q": "What has Ivy made in her pottery class?",
+     "evidence": [
+      "t8",
+      "t22",
+      "t45",
+      "t63"
+     ],
+     "group": "aggregate"
+    },
+    {
+     "q": "What dishes has Marco cooked for the family?",
+     "evidence": [
+      "t24",
+      "t49",
+      "t67",
+      "t81"
+     ],
+     "group": "aggregate"
+    },
+    {
+     "q": "Which songs has Theo learned on the guitar?",
+     "evidence": [
+      "t13",
+      "t32",
+      "t59",
+      "t84"
+     ],
+     "group": "aggregate"
+    },
+    {
+     "q": "What is Noah allergic to?",
+     "evidence": [
+      "t3"
+     ],
+     "group": "single"
+    },
+    {
+     "q": "How long did the Spring Hill 10K take Lena?",
+     "evidence": [
+      "t31"
+     ],
+     "group": "single"
+    },
+    {
+     "q": "How much did the bake sale raise?",
+     "evidence": [
+      "t44"
+     ],
+     "group": "single"
+    },
+    {
+     "q": "What is the family goldfish called?",
+     "evidence": [
+      "t83"
+     ],
+     "group": "single"
+    },
+    {
+     "q": "Who always wins at Ticket to Ride?",
+     "evidence": [
+      "t58"
+     ],
+     "group": "single"
+    },
+    {
+     "q": "How many steps does the Gull Point lighthouse have?",
+     "evidence": [
+      "t43"
+     ],
+     "group": "single"
+    },
+    {
+     "q": "Where does Marco work?",
+     "evidence": [
+      "t9"
+     ],
+     "group": "single"
+    },
+    {
+     "q": "What did Ivy lose in February?",
+     "evidence": [
+      "t12"
+     ],
+     "group": "single"
+    },
+    {
+     "q": "What did Noah win at the county fair?",
+     "evidence": [
+      "t82"
+     ],
+     "group": "single"
+    },
+    {
+     "q": "When does Lena's family fly to Porto?",
+     "evidence": [
+      "t66"
+     ],
+     "group": "single"
+    }
+   ]
   }
  ]
 }

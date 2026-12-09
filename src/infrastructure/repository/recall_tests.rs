@@ -247,3 +247,92 @@ fn distance_cutoff_and_report() {
     };
     assert!(search(&repo, "turn", q, &TimeFilter::default(), &opts).is_empty());
 }
+
+/// A fact taken from `turn`.
+fn turn_fact(repo: &SqliteMemoryRepository, turn: i64, fact: &str, v: [f32; 4]) -> i64 {
+    repo.store_node(
+        &MemoryNode {
+            id: None,
+            tenant_id: tenant(),
+            source_episode_id: Some(turn),
+            payload: json!({ "fact": fact }),
+            status: "active".into(),
+            ccl: "reality".into(),
+            is_explicit: false,
+            support_count: 1,
+            relevance_score: 1.0,
+            context_key: None,
+        },
+        &v,
+    )
+    .unwrap()
+}
+
+fn facts(
+    repo: &SqliteMemoryRepository,
+    q: &str,
+    v: [f32; 4],
+    k: usize,
+    opts: &RecallOptions,
+) -> Vec<String> {
+    repo.query_facts(
+        q,
+        &v,
+        &tenant(),
+        &TimeFilter::default(),
+        &reality(),
+        k,
+        opts,
+    )
+    .unwrap()
+    .into_iter()
+    .map(|r| r.fact)
+    .collect()
+}
+
+/// Three facts from one turn outrank a fact from another turn; with a cap
+/// of one fact per turn, the other turn's fact takes the second slot, and
+/// with more slots than eligible facts the capped ones fill the rest.
+#[test]
+fn the_turn_cap_makes_room_for_other_turns() {
+    use crate::domain::selection::Selection;
+    let repo = repo();
+    let a = turn(&repo, "s", "Ana: the zoo trip", "2026-01-01");
+    let b = turn(&repo, "s", "Ana: the lake trip", "2026-02-01");
+    turn_fact(&repo, a, "Ana went to the zoo trip", [1.0, 0.0, 0.0, 0.0]);
+    turn_fact(
+        &repo,
+        a,
+        "Ana saw lions on the zoo trip",
+        [0.98, 0.2, 0.0, 0.0],
+    );
+    turn_fact(
+        &repo,
+        a,
+        "Ana fed goats on the zoo trip",
+        [0.97, 0.24, 0.0, 0.0],
+    );
+    turn_fact(
+        &repo,
+        b,
+        "Ana kayaked on the lake trip",
+        [0.7, 0.0, 0.7, 0.0],
+    );
+    let q = [1.0, 0.0, 0.0, 0.0];
+    let plain = RecallOptions {
+        graph: Some(false),
+        selection: Some(Selection::off()),
+        ..Default::default()
+    };
+    let off = facts(&repo, "trip", q, 2, &plain);
+    assert!(off.iter().all(|f| f.contains("zoo")), "{off:?}");
+    // The default: one fact per turn.
+    let capped = RecallOptions {
+        graph: Some(false),
+        ..Default::default()
+    };
+    let on = facts(&repo, "trip", q, 2, &capped);
+    assert_eq!(on.len(), 2);
+    assert!(on[0].contains("zoo") && on[1].contains("lake"), "{on:?}");
+    assert_eq!(facts(&repo, "trip", q, 4, &capped).len(), 4);
+}

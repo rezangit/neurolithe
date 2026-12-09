@@ -504,7 +504,8 @@ pub(super) fn graph_query_sql(legs: Legs) -> String {
                   AND ccl IN (SELECT value FROM json_each(:ccl))
             )
             SELECT n.id, n.payload, n.ccl, n.updated_at, rm.fused_score,
-                   CASE WHEN rm.node_id IS NULL THEN NULL ELSE {distance} END
+                   CASE WHEN rm.node_id IS NULL THEN NULL ELSE {distance} END,
+                   n.source_episode_id
             FROM nodes n
             JOIN graph_context gc ON n.id = gc.node_id
             LEFT JOIN fused rm ON rm.node_id = n.id
@@ -582,10 +583,13 @@ pub(super) fn query_with_graph(
         let seeds = super::graph_leg::graph_seeds(conn, tenant_id, query_text, &hits)?;
         p.with_graph(&seeds, w_graph);
     }
+    // Read a wider pool when selection is on (a turn cap), then pick
+    // `limit` from it.
+    let selection = opts.selection.unwrap_or(ranking.selection);
+    p.limit = selection.pool(limit) as i64;
     let mut stmt = conn.prepare(&graph_query_sql(p.legs))?;
 
-    type Row = (i64, String, String, String, Option<f64>, Option<f64>);
-    let rows: Vec<Row> = stmt
+    let mut rows: Vec<Row> = stmt
         .query_map(p.bindings().as_slice(), |row| {
             Ok((
                 row.get::<_, i64>(0)?,
@@ -594,9 +598,14 @@ pub(super) fn query_with_graph(
                 row.get::<_, String>(3)?,
                 row.get::<_, Option<f64>>(4)?,
                 row.get::<_, Option<f64>>(5)?,
+                row.get::<_, Option<i64>>(6)?,
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    if selection.is_active() {
+        rows = select_rows(rows, limit, &selection);
+    }
+    rows.truncate(limit);
 
     // Collect node IDs for relevance boost
     let node_ids: Vec<i64> = rows.iter().map(|r| r.0).collect();
@@ -606,7 +615,7 @@ pub(super) fn query_with_graph(
 
     // Build token-optimized output with 1-hop connections
     let mut results = Vec::new();
-    for (node_id, payload_json, ccl, updated_at, score, distance) in rows {
+    for (node_id, payload_json, ccl, updated_at, score, distance, _) in rows {
         let payload: serde_json::Value =
             serde_json::from_str(&payload_json).unwrap_or(serde_json::Value::Null);
         let mut result = MemoryResult::bare(
@@ -623,6 +632,31 @@ pub(super) fn query_with_graph(
     }
 
     Ok(results)
+}
+
+/// A recall row: id, payload, ccl, updated_at, fused score (NULL for a
+/// graph neighbour), reported distance, source turn.
+type Row = (
+    i64,
+    String,
+    String,
+    String,
+    Option<f64>,
+    Option<f64>,
+    Option<i64>,
+);
+
+/// Pick `limit` of `rows` (best first) by `selection` (see
+/// [`crate::domain::selection`]).
+fn select_rows(
+    rows: Vec<Row>,
+    limit: usize,
+    selection: &crate::domain::selection::Selection,
+) -> Vec<Row> {
+    let turns: Vec<Option<i64>> = rows.iter().map(|r| r.6).collect();
+    let order = crate::domain::selection::select(&turns, limit, selection);
+    let mut slots: Vec<Option<Row>> = rows.into_iter().map(Some).collect();
+    order.into_iter().filter_map(|i| slots[i].take()).collect()
 }
 
 /// Dialogue turns (episodes) matching a query: the same fused vector +

@@ -8,6 +8,7 @@ pub mod models;
 pub mod passage;
 pub mod ports;
 pub mod ranking;
+pub mod selection;
 pub mod thresholds;
 pub mod tuning;
 pub mod when;

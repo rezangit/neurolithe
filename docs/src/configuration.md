@@ -113,7 +113,21 @@ passage_chars = 600    # length of a document hit's matching passage (50–8000)
 # max_distance = 1.0   # drop hits farther than this from the query (default: no cutoff)
 graph_weight = 0.5     # weight of the graph list (>= 0; 0 = off)
 graph_seed_hits = 0    # also follow the entities of this many top hits, at half weight (0–20)
+turn_cap = 1           # at most this many facts from one dialogue turn among the results (0 = no cap)
+pool_factor = 3        # candidates read to apply turn_cap, as a multiple of k (1–10)
 ```
+
+One dialogue turn often gives several facts that match a question alike
+("Ana took the kids to the zoo", "the kids loved the penguins at the zoo").
+Without a cap they can fill the top results while other turns a question
+needs ("what has Ana done with her family?") sit just below the cut. With
+`turn_cap = 1` (the default since 0.9) a recall reads `pool_factor × k`
+ranked facts and takes the best one from each turn first; facts over the cap
+fill only slots nothing else would, so a recall never returns fewer facts.
+On the labelled set this put every evidence turn of 2–4 more of 53
+questions in the top 10, at no cost to single-turn questions; set it to 0
+for the 0.8 ranking. Facts stored without a source turn (`store_memory`,
+documents) are never capped.
 
 The graph list holds facts linked to the people, places, organizations,
 events, activities, topics, things and time periods the query names. Facts
@@ -127,7 +141,9 @@ wrong link can't put a fact on top. `query_memory`'s `graph` argument turns
 the list off (or on) for one call.
 
 Only real things become entity nodes: a person, a group of people, a place,
-an organization, an activity, a topic, a named event or a specific thing,
+an organization, an activity, a topic, a named event or outing, a title, a
+pet or a specific owned or made thing (since 0.9 the extractor is asked to
+list all of these a fact mentions, not only its people),
 never a picture description or an abstract phrase ("family time"). A group
 that belongs to someone links to its wider group ("Ana's younger kids" →
 "Ana's kids" → "Ana's family"), and the graph list crosses those links, so a
@@ -142,8 +158,14 @@ connections.
 To measure a change on your own data, `neurolithe eval <set.json>` ingests a
 labelled set of conversations (see `eval/retrieval.json`) into a temporary
 store and reports how many of each question's evidence turns appear in the
-top k, with the graph list off and on. `--extract` runs the chat model's
-extraction instead of the set's own facts; `--hash-embeddings` runs offline.
+top k for several search variants (turn cap and graph list on and off),
+with "all evidence found" split into single-turn and multi-turn questions,
+the average number of distinct turns and characters in the top k, and the
+search time. `--extract` runs the chat model's extraction instead of the
+set's own facts; `--hash-embeddings` runs offline; `--store <file>` keeps
+the ingested store and, run again with the same file, searches it without
+ingesting (no model calls), so variants can be compared on one extraction;
+`--variants a,b` runs only the variants whose name contains one of them.
 
 A weight of `0` switches that list off. The keyword weight is just above the
 vector weight so that the two lists' first hits don't tie. To get 0.4.0's
@@ -165,7 +187,7 @@ here. When it is set, every hit reports its `distance`.
 [stm]
 extraction_context_turns = 4  # earlier turns of the session shown to the fact extractor (0–20)
 merge_policy = "refine"       # or "replace"
-fact_questions = true         # ask the extractor for the questions each fact answers
+fact_questions = false        # ask the extractor for the questions each fact answers
 extraction_known_entities = 20  # entity names already stored shown to the extractor (0–100)
 ```
 
@@ -180,10 +202,19 @@ told to reuse a listed name when it means the same thing, so facts about
 the same person, group or place land on one node. Each listed name costs a
 few input tokens per call; 0 turns the list off.
 
-`fact_questions = false` stops asking the extractor for the questions each
-fact answers: the fact alone is embedded, its `questions` index column stays
-empty, and `neurolithe enrich` does nothing. Questions already stored are
-kept.
+`fact_questions` (default `false` since 0.9; `true` in 0.6–0.8) asks the
+extractor for the questions each fact answers and embeds and indexes them
+with the fact. On two benchmark conversations they made no measurable
+difference to answers and cost about 13–15% of ingest time, so they are off
+by default. Off: the extractor is not asked, a new fact alone is embedded,
+its `questions` index column stays empty, and `neurolithe enrich` does
+nothing.
+
+Questions already stored (by 0.6–0.8, or with the setting on) are **kept
+and still searched** whatever the setting: they are part of their fact's
+stored vector and keyword index, and a fact that refines or reinforces one
+keeps its questions. Turning the setting off changes only what new turns
+store; nothing is re-embedded and no backfill is needed.
 
 `merge_policy` decides what happens when a new fact is close enough to an
 existing one to refine it (see `accommodation_threshold` below). With

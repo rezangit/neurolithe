@@ -1,6 +1,6 @@
 [package]
 name = "neurolithe"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 description = "A plug-and-play, embedded hybrid Graph-Vector database built in Rust and SQLite that gives AI agents human-like memory."
 homepage = "https://neurolithe.com"

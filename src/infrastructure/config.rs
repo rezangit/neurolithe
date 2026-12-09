@@ -170,7 +170,7 @@ pub struct StoreConfig {
     #[serde(default)]
     pub merge_policy: Option<crate::domain::tuning::MergePolicy>,
     /// `[stm] fact_questions` — ask the extractor for the questions each
-    /// fact answers and index them (default true). `[stm]` only.
+    /// fact answers and index them (default false since 0.9). `[stm]` only.
     #[serde(default)]
     pub fact_questions: Option<bool>,
     /// `[stm] extraction_known_entities` — entity names already in the store
@@ -539,6 +539,13 @@ pub struct RetrievalConfig {
     /// The graph leg also follows the entities of this many top direct hits,
     /// at half weight (default 0 = only what the query mentions).
     pub graph_seed_hits: usize,
+    /// At most this many facts from one dialogue turn among a recall's
+    /// results, so other turns get the room (default 1; 0 = no cap). Facts
+    /// over the cap still fill slots nothing else would.
+    pub turn_cap: usize,
+    /// Candidates a recall reads to apply `turn_cap`, as a multiple of k
+    /// (default 3, 1–10).
+    pub pool_factor: usize,
 }
 
 impl Default for RetrievalConfig {
@@ -556,6 +563,8 @@ impl Default for RetrievalConfig {
             max_distance: r.max_distance,
             graph_weight: r.graph_weight,
             graph_seed_hits: r.graph_seed_hits,
+            turn_cap: r.selection.turn_cap,
+            pool_factor: r.selection.pool_factor,
         }
     }
 }
@@ -575,6 +584,10 @@ impl RetrievalConfig {
             max_distance: self.max_distance,
             graph_weight: self.graph_weight,
             graph_seed_hits: self.graph_seed_hits,
+            selection: crate::domain::selection::Selection {
+                pool_factor: self.pool_factor,
+                turn_cap: self.turn_cap,
+            },
         }
     }
 }
