@@ -879,6 +879,79 @@ async fn test_recall_ltm_scores_when_enabled() {
     assert!(scores.windows(2).all(|w| w[0] >= w[1]), "{scores:?}");
 }
 
+/// ROADMAP 6: `hydrate` loads a branch's documents into STM; a document
+/// filed by remember_document (LTM only) gets a fact from its summary.
+#[tokio::test]
+async fn test_hydrate_loads_a_branch_into_stm() {
+    let h = harness().await;
+    for (id, text) in [
+        ("doc_a", "the lighthouse keeper"),
+        ("doc_b", "a harbour map"),
+    ] {
+        let args = json!({ "title": id, "text": text, "data_id": id });
+        assert!(!is_error(&call(&h, "remember_document", args).await));
+    }
+    assert_eq!(stm_count(&h), 0, "remember_document writes LTM only");
+
+    let r = call(&h, "hydrate", json!({ "branch": "root", "limit": 1 })).await;
+    assert!(!is_error(&r), "{r}");
+    let report: Value = serde_json::from_str(&text(&r)).unwrap();
+    assert_eq!(
+        (report["documents"].as_u64(), report["created"].as_u64()),
+        (Some(2), Some(1)),
+        "{report}"
+    );
+    assert_eq!(stm_count(&h), 1);
+    assert_eq!(report["branch"], "root");
+
+    let r = call(&h, "hydrate", json!({ "branch": "root" })).await;
+    let report: Value = serde_json::from_str(&text(&r)).unwrap();
+    assert_eq!(
+        (report["refreshed"].as_u64(), report["created"].as_u64()),
+        (Some(1), Some(1)),
+        "{report}"
+    );
+    assert_eq!(stm_count(&h), 2);
+
+    let r = call(&h, "hydrate", json!({})).await;
+    assert!(is_error(&r) && text(&r).contains("exactly one"), "{r}");
+    let r = call(&h, "hydrate", json!({ "branch": "root", "node_id": 1 })).await;
+    assert!(is_error(&r) && text(&r).contains("exactly one"), "{r}");
+    let r = call(&h, "hydrate", json!({ "branch": "no/such/branch" })).await;
+    assert!(is_error(&r) && text(&r).contains("no branch"), "{r}");
+}
+
+/// `[hydration] on_recall`: recall_ltm also loads its document hits into
+/// STM. Off by default.
+#[tokio::test]
+async fn test_recall_hydrates_hits_only_when_enabled() {
+    for on_recall in [false, true] {
+        let home = tempfile::tempdir().unwrap();
+        let mut config = test_config(home.path(), true);
+        config.hydration.on_recall = on_recall;
+        let host = SqliteWorkspaceHost::new(
+            config.clone(),
+            Models::new(Arc::new(StubLlm), Some(Arc::new(StubLlm))),
+        );
+        let workspaces = WorkspaceManager::start(Box::new(host), &config.workspace, true)
+            .await
+            .unwrap();
+        let h = Harness {
+            server: McpServer::new(Rc::new(workspaces), true),
+            home,
+        };
+        let args = json!({ "title": "t", "text": "the lighthouse keeper", "data_id": "d" });
+        call(&h, "remember_document", args).await;
+        let r = call(&h, "recall_ltm", json!({ "query": "lighthouse", "k": 3 })).await;
+        assert!(!is_error(&r), "{r}");
+        assert_eq!(
+            stm_count(&h),
+            usize::from(on_recall),
+            "on_recall = {on_recall}"
+        );
+    }
+}
+
 /// 2.2 / 3.2: the old tenant tools and the folded-in inspection tools are
 /// unknown tools now (-32602).
 #[tokio::test]

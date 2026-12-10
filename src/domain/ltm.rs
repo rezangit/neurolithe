@@ -486,6 +486,15 @@ pub trait LtmRepository {
         anyhow::bail!("this LTM repository does not search document bodies")
     }
 
+    /// The stored embedding of each of `leaf_ids` (ids without a leaf vector
+    /// are absent). Hydration copies them into STM, so it needs no model.
+    fn leaf_embeddings(
+        &self,
+        _leaf_ids: &[i64],
+    ) -> Result<std::collections::HashMap<i64, Vec<f32>>> {
+        anyhow::bail!("this LTM repository does not return leaf embeddings")
+    }
+
     /// The vector distance from `embedding` to each of `leaf_ids` (ids
     /// without a leaf vector are absent).
     fn leaf_distances(

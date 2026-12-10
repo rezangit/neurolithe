@@ -4,6 +4,18 @@ use crate::domain::models::{
 use anyhow::Result;
 use std::sync::Arc;
 
+/// What hydrating one document did to its STM fact
+/// ([`MemoryRepository::hydrate_document`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hydrated {
+    /// The fact was active; it was reinforced.
+    Refreshed,
+    /// The fact had faded to archived; it is active again.
+    Revived,
+    /// The document had no fact; one was made from its leaf.
+    Created,
+}
+
 /// A fact's link to an entity it mentions (see `domain::graph`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct EntityLink {
@@ -296,6 +308,25 @@ pub trait MemoryRepository {
         node: &MemoryNode,
         embedding: &[f32],
     ) -> Result<i64>;
+
+    /// Bring a document's fact back into working memory (hydration), in one
+    /// transaction:
+    ///
+    /// - an **active** document fact is reinforced (score 1.0, decay clock
+    ///   restarted) and gets `embedding` as its vector if it has none;
+    /// - an **archived** one is revived: active again, score 1.0, its vector
+    ///   restored from `embedding` (archiving dropped it);
+    /// - with **no** document fact, `fallback` is stored with `embedding`.
+    ///
+    /// The default refuses, so a wrapper that doesn't forward it fails loudly.
+    fn hydrate_document(
+        &self,
+        _data_id: &str,
+        _fallback: &MemoryNode,
+        _embedding: &[f32],
+    ) -> Result<Hydrated> {
+        anyhow::bail!("this STM repository does not support hydration")
+    }
 
     /// CT-scan statistics for the STM store (slice 9).
     fn stm_stats(&self) -> Result<StmStats>;

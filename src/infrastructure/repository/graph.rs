@@ -121,7 +121,6 @@ pub(super) fn replace_document_node(
     node: &MemoryNode,
     embedding: &[f32],
 ) -> Result<i64> {
-    let payload_json = serde_json::to_string(&node.payload)?;
     let tx = conn.unchecked_transaction()?;
     let old = format!("SELECT id FROM nodes WHERE {DOCUMENT_FACT}");
     tx.execute(
@@ -136,13 +135,67 @@ pub(super) fn replace_document_node(
         &format!("DELETE FROM nodes WHERE {DOCUMENT_FACT}"),
         params![data_id],
     )?;
-    tx.execute(
+    let node_id = insert_node(&tx, node)?;
+    index_if_eligible(&tx, node_id, &node.status, embedding)?;
+    tx.commit()?;
+    Ok(node_id)
+}
+
+/// Hydrate one document's fact (see `MemoryRepository::hydrate_document`):
+/// reinforce it if active, revive it if archived, or store `fallback` when
+/// the document has no fact. One transaction.
+pub(super) fn hydrate_document(
+    conn: &Connection,
+    data_id: &str,
+    fallback: &MemoryNode,
+    embedding: &[f32],
+) -> Result<crate::domain::ports::Hydrated> {
+    use crate::domain::ports::Hydrated;
+    let tx = conn.unchecked_transaction()?;
+    let facts: Vec<(i64, String)> = tx
+        .prepare(&format!(
+            "SELECT id, status FROM nodes WHERE {DOCUMENT_FACT} ORDER BY id"
+        ))?
+        .query_map(params![data_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+
+    let outcome = if facts.is_empty() {
+        let node_id = insert_node(&tx, fallback)?;
+        index_if_eligible(&tx, node_id, &fallback.status, embedding)?;
+        Hydrated::Created
+    } else {
+        let revived = facts.iter().any(|(_, status)| status != "active");
+        for (id, _) in &facts {
+            // Restart the decay clock like a read does (`boost_relevance`),
+            // and make the fact searchable again: archiving dropped its
+            // vector, so it is restored from the leaf's.
+            tx.execute(
+                "UPDATE nodes SET status = 'active', relevance_score = 1.0,
+                     last_accessed_at = CURRENT_TIMESTAMP, last_decayed_at = CURRENT_TIMESTAMP
+                 WHERE id = ?1",
+                params![id],
+            )?;
+            unindex(&tx, *id)?;
+            index_if_eligible(&tx, *id, "active", embedding)?;
+        }
+        if revived {
+            Hydrated::Revived
+        } else {
+            Hydrated::Refreshed
+        }
+    };
+    tx.commit()?;
+    Ok(outcome)
+}
+
+fn insert_node(conn: &Connection, node: &MemoryNode) -> Result<i64> {
+    conn.execute(
         "INSERT INTO nodes (tenant_id, source_episode_id, payload, status, ccl, is_explicit, support_count, relevance_score, context_key)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
             node.tenant_id.0,
             node.source_episode_id,
-            payload_json,
+            serde_json::to_string(&node.payload)?,
             node.status,
             node.ccl,
             node.is_explicit,
@@ -151,10 +204,7 @@ pub(super) fn replace_document_node(
             node.context_key
         ],
     )?;
-    let node_id = tx.last_insert_rowid();
-    index_if_eligible(&tx, node_id, &node.status, embedding)?;
-    tx.commit()?;
-    Ok(node_id)
+    Ok(conn.last_insert_rowid())
 }
 
 /// Store an edge. Its dates are normalised to `YYYY-MM-DD` text (see

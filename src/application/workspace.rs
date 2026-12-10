@@ -63,6 +63,10 @@ pub struct WorkspaceServices {
     pub documents: DocumentService,
     /// Result reports from real use (`report_result`).
     pub reports: crate::application::reports::ReportService,
+    /// LTM → STM hydration (`hydrate`).
+    pub hydration: crate::application::hydration::HydrationService,
+    /// `[hydration] on_recall`: `recall_ltm` hydrates its document hits.
+    pub hydrate_on_recall: bool,
 }
 
 /// An opened workspace: its name plus the services over its stores.

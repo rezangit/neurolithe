@@ -310,6 +310,15 @@ impl MemoryRepository for SqliteMemoryRepository {
         graph::replace_document_node(&self.conn, data_id, node, embedding)
     }
 
+    fn hydrate_document(
+        &self,
+        data_id: &str,
+        fallback: &MemoryNode,
+        embedding: &[f32],
+    ) -> Result<crate::domain::ports::Hydrated> {
+        graph::hydrate_document(&self.conn, data_id, fallback, embedding)
+    }
+
     fn stm_stats(&self) -> Result<StmStats> {
         inspect::stm_stats(&self.conn)
     }

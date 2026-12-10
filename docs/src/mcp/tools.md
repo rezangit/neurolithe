@@ -10,6 +10,7 @@ Every tool works on the **active workspace**. Tool failures come back as a resul
 | [`store_memory`](#store_memory) | Store a fact | writes |
 | [`query_memory`](#query_memory) | Search short-term memory | writes, idempotent |
 | [`recall_ltm`](#recall_ltm) | Search the long-term archive | read-only, idempotent |
+| [`hydrate`](#hydrate) | Load a branch into short-term memory | writes, idempotent |
 | [`remember_document`](#remember_document) | File a document | writes |
 | [`report_result`](#report_result) | Report a poor result | writes |
 | [`workspace_current`](#workspace_current) | Active workspace | read-only, idempotent |
@@ -79,6 +80,18 @@ Annotations: `readOnlyHint: true`, `idempotentHint: true`, `openWorldHint: false
 |---|---|---|---|
 | `query` | string | yes | What to look for in the archive: a phrase, topic, merchant, or document description. (≤ 4,096 bytes) |
 | `k` | integer | no | Max results to return; larger values are clamped. Defaults to 10. (1–50) |
+
+### hydrate
+
+**Load a branch into short-term memory** — Bring a branch of the long-term archive back into SHORT-TERM memory, so query_memory finds its documents while you work on that topic. Name the branch by `branch` (its concept path, e.g. "home/repairs") or `node_id`. The newest `limit` documents under it (all depths) are loaded: a faded fact is made active again, an active one is reinforced, and a document with no fact gets one from its summary. No model is called; the facts then fade again when unused. Returns {branch, node_id, documents, refreshed, revived, created, skipped}.
+
+Annotations: `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `branch` | string | no | The branch's concept path below the root, e.g. "home/repairs" (as the inspect ltm_map view shows it). Give this or node_id. (≤ 4,096 bytes) |
+| `limit` | integer | no | Most documents to load, newest first; larger values are clamped. Defaults to 25. (1–200) |
+| `node_id` | integer | no | The branch's tree node id (from inspect or recall_ltm). Give this or branch. |
 
 ### remember_document
 

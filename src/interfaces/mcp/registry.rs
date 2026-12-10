@@ -9,6 +9,7 @@ use rmcp::model::{JsonObject, Tool, ToolAnnotations};
 use serde_json::{Value, json};
 
 use super::limits::*;
+use crate::application::hydration::{DEFAULT_HYDRATE_LIMIT, MAX_HYDRATE_LIMIT};
 use crate::application::ltm_retrieval::RECALL_MAX_K;
 use crate::domain::reports::{ReportProblem, ReportTool};
 use crate::domain::tuning::MAX_DIALOGUE_K;
@@ -141,6 +142,26 @@ pub const TOOLS: &[ToolDef] = &[
             letter, or report.",
         input_schema: recall_ltm_schema,
         hints: READ_ONLY,
+        needs_switching: false,
+    },
+    ToolDef {
+        name: "hydrate",
+        title: "Load a branch into short-term memory",
+        group: Group::Memory,
+        description: "Bring a branch of the long-term archive back into SHORT-TERM memory, so \
+            query_memory finds its documents while you work on that topic. Name the branch by \
+            `branch` (its concept path, e.g. \"home/repairs\") or `node_id`. The newest `limit` \
+            documents under it (all depths) are loaded: a faded fact is made active again, an \
+            active one is reinforced, and a document with no fact gets one from its summary. No \
+            model is called; the facts then fade again when unused. Returns {branch, node_id, \
+            documents, refreshed, revived, created, skipped}.",
+        input_schema: hydrate_schema,
+        // Repeating it only reinforces the same facts again.
+        hints: Hints {
+            read_only: false,
+            destructive: false,
+            idempotent: true,
+        },
         needs_switching: false,
     },
     ToolDef {
@@ -523,6 +544,22 @@ fn recall_ltm_schema() -> Value {
             "k": k_prop(RECALL_MAX_K, DEFAULT_K, "")
         }),
         &["query"],
+    )
+}
+
+fn hydrate_schema() -> Value {
+    object(
+        json!({
+            "branch": { "type": "string", "maxLength": MAX_QUERY_BYTES, "description": "The branch's concept path below the root, e.g. \"home/repairs\" (as the inspect ltm_map view shows it). Give this or node_id." },
+            "node_id": { "type": "integer", "description": "The branch's tree node id (from inspect or recall_ltm). Give this or branch." },
+            "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": MAX_HYDRATE_LIMIT,
+                "description": format!("Most documents to load, newest first; larger values are clamped. Defaults to {DEFAULT_HYDRATE_LIMIT}.")
+            }
+        }),
+        &[],
     )
 }
 

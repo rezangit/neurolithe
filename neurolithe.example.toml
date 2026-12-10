@@ -143,6 +143,10 @@ provider = "none"
 # merge_distance = 0.50    # grown concepts this close merge (default per model)
 # auto = false             # also grow once at daemon start
 
+# --- Hydration: long-term documents back into short-term memory ---
+# [hydration]
+# on_recall = false      # recall_ltm also loads the documents it returns into STM
+
 # --- Forgetting curve (STM only) ---
 [decay]
 default_half_life_days = 7.0

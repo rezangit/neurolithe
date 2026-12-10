@@ -88,12 +88,30 @@ pub async fn call(manager: &WorkspaceManager, tool: &str, args: &Args<'_>) -> Ar
         "recall_ltm" => {
             // Reference-returning search of the permanent archive.
             let req = query_request(args, QueryScope::Ltm)?;
+            let result = svc.query.execute(&req).await;
+            if svc.hydrate_on_recall
+                && let Ok(outcome) = &result
+            {
+                hydrate_hits(&svc.hydration, &outcome.ltm);
+            }
+            Outcome::json(result.map(|o| recall_entries(&o.ltm)), "LTM recall failed")
+        }
+        "hydrate" => {
+            use crate::application::hydration::{
+                BranchRef, DEFAULT_HYDRATE_LIMIT, MAX_HYDRATE_LIMIT,
+            };
+            let branch = match (
+                args.opt_str("branch", MAX_QUERY_BYTES)?,
+                args.get("node_id"),
+            ) {
+                (Some(path), None) => BranchRef::Path(path.to_string()),
+                (None, Some(_)) => BranchRef::Id(args.req_id("node_id")?),
+                _ => return Err("give exactly one of 'branch' or 'node_id'".into()),
+            };
+            let limit = args.count("limit", DEFAULT_HYDRATE_LIMIT, 1, MAX_HYDRATE_LIMIT)?;
             Outcome::json(
-                svc.query
-                    .execute(&req)
-                    .await
-                    .map(|o| recall_entries(&o.ltm)),
-                "LTM recall failed",
+                svc.hydration.hydrate_branch(&branch, limit),
+                "Hydration failed",
             )
         }
         "remember_document" => {
@@ -179,6 +197,25 @@ pub async fn call(manager: &WorkspaceManager, tool: &str, args: &Args<'_>) -> Ar
 /// leaf), plus each hit's fused `score` when `[retrieval] include_scores` is
 /// on, and a document hit's matching `passage`. (The bus door itself keeps
 /// its fixed wire format.)
+/// `[hydration] on_recall`: load recall's document hits into STM. Best
+/// effort: a failure is logged and the recall result still returned.
+fn hydrate_hits(
+    hydration: &crate::application::hydration::HydrationService,
+    hits: &[crate::application::ltm_retrieval::RecallResult],
+) {
+    let leaves: Vec<i64> = hits
+        .iter()
+        .filter(|h| h.entry.kind == crate::domain::ltm::TreeNodeKind::Leaf)
+        .map(|h| h.entry.id)
+        .collect();
+    if leaves.is_empty() {
+        return;
+    }
+    if let Err(e) = hydration.hydrate_leaves(&leaves) {
+        tracing::warn!("hydrating recall hits failed: {e:#}");
+    }
+}
+
 fn recall_entries(hits: &[crate::application::ltm_retrieval::RecallResult]) -> Vec<Value> {
     hits.iter()
         .flat_map(|hit| {
