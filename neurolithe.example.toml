@@ -81,6 +81,7 @@ provider = "none"
 # max_distance = 1.0     # drop hits farther than this from the query (unset = no cutoff)
 # graph_weight = 0.5     # weight of the graph list: facts linked to what the query names (0 = off)
 # graph_seed_hits = 0    # also follow the entities of this many top hits (0–20)
+# category_weight = 1.0  # weight of the category list: "what hobbies does Ana have?" (0 = off)
 # turn_cap = 1           # at most this many facts from one dialogue turn in results (0 = no cap)
 # pool_factor = 3        # candidates read to apply turn_cap, as a multiple of k (1–10)
 

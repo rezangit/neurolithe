@@ -1,3 +1,4 @@
+pub mod category;
 pub mod cognition;
 pub mod decay;
 pub mod extraction;

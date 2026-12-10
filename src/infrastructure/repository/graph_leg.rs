@@ -354,6 +354,81 @@ fn expand_groups(conn: &Connection, seeds: &mut HashMap<i64, f64>) -> Result<()>
     Ok(())
 }
 
+/// Entities the query names: an entity whose name's words (as compared by
+/// `domain::graph::key_words`, then stemmed) are at least half in the
+/// query, with that share.
+fn named_entities(conn: &Connection, tenant: &str, query: &str) -> Result<Vec<(i64, f64)>> {
+    let mut out = Vec::new();
+    let query_stems = stems(&key_words(query));
+    let Some(fts) = fts_match_query(query, true) else {
+        return Ok(out);
+    };
+    let mut stmt = conn.prepare(
+        "SELECT n.id, n.payload FROM fts_nodes f CROSS JOIN nodes n ON n.id = f.rowid
+         WHERE fts_nodes MATCH ?1 AND n.tenant_id = ?2 AND n.status = 'active'
+           AND json_valid(n.payload) AND json_extract(n.payload, '$.kind') = 'entity'
+         LIMIT ?3",
+    )?;
+    let rows = stmt
+        .query_map(params![fts, tenant, ENTITY_CANDIDATES], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (id, payload) in rows {
+        let v: serde_json::Value = serde_json::from_str(&payload).unwrap_or_default();
+        let name = v["fact"].as_str().unwrap_or("");
+        let words = stems(&key_words(name));
+        if words.is_empty() {
+            continue;
+        }
+        let coverage = words.intersection(&query_stems).count() as f64 / words.len() as f64;
+        if coverage >= MIN_COVERAGE {
+            out.push((id, coverage));
+        }
+    }
+    Ok(out)
+}
+
+/// The subjects of the category leg (see `domain::category`): the entities
+/// the query names and, for a group ("Lena's family"), its members, down
+/// group edges only (a question about Theo is not about his whole family).
+/// Sorted ids; empty when the query names nothing.
+pub(super) fn category_subjects(
+    conn: &Connection,
+    tenant_id: &TenantId,
+    query: &str,
+) -> Result<Vec<i64>> {
+    let mut subjects: HashSet<i64> = named_entities(conn, &tenant_id.0, query)?
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    let mut frontier: Vec<i64> = subjects.iter().copied().collect();
+    // Membership edges only: a fact's link to a group carries the same role.
+    let mut down = conn.prepare(
+        "SELECT source_id FROM edges WHERE target_id = ?1 AND role = ?2 AND relation = ?3",
+    )?;
+    for _ in 0..MAX_GROUP_DEPTH {
+        let mut next = Vec::new();
+        for id in &frontier {
+            for m in down
+                .query_map(params![id, GROUP_ROLE, MEMBER_OF], |r| r.get::<_, i64>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+            {
+                if subjects.insert(m) {
+                    next.push(m);
+                }
+            }
+        }
+        if next.is_empty() {
+            break;
+        }
+        frontier = next;
+    }
+    let mut out: Vec<i64> = subjects.into_iter().collect();
+    out.sort_unstable();
+    Ok(out)
+}
+
 /// The graph leg's seeds for a query: `(node id, weight)`, weight in 0..1.
 ///
 /// - Entities the query names: an entity whose name's words (as compared by
@@ -379,31 +454,8 @@ pub(super) fn graph_seeds(
     };
 
     // Entities the query names.
-    let query_stems = stems(&key_words(query));
-    if let Some(fts) = fts_match_query(query, true) {
-        let mut stmt = conn.prepare(
-            "SELECT n.id, n.payload FROM fts_nodes f CROSS JOIN nodes n ON n.id = f.rowid
-             WHERE fts_nodes MATCH ?1 AND n.tenant_id = ?2 AND n.status = 'active'
-               AND json_valid(n.payload) AND json_extract(n.payload, '$.kind') = 'entity'
-             LIMIT ?3",
-        )?;
-        let rows = stmt
-            .query_map(params![fts, tenant, ENTITY_CANDIDATES], |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        for (id, payload) in rows {
-            let v: serde_json::Value = serde_json::from_str(&payload).unwrap_or_default();
-            let name = v["fact"].as_str().unwrap_or("");
-            let words = stems(&key_words(name));
-            if words.is_empty() {
-                continue;
-            }
-            let coverage = words.intersection(&query_stems).count() as f64 / words.len() as f64;
-            if coverage >= MIN_COVERAGE {
-                put(id, coverage);
-            }
-        }
+    for (id, coverage) in named_entities(conn, tenant, query)? {
+        put(id, coverage);
     }
 
     // Periods the query names.

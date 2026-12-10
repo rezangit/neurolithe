@@ -235,6 +235,11 @@ impl QueryService {
             with_distance: max_distance.is_some(),
             graph: req.graph,
             graph_seed_hits: None,
+            category: if self.ranking.category_weight > 0.0 {
+                self.retrieval.category(&req.query).await
+            } else {
+                None
+            },
             ..Default::default()
         };
         let embedding = self.retrieval.embed(&req.query).await?;

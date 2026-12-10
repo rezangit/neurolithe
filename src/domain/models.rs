@@ -105,6 +105,20 @@ pub struct RecallOptions {
     /// How the k results are picked from the ranked candidates (see
     /// `domain::selection`): `None` = `[retrieval]` settings.
     pub selection: Option<crate::domain::selection::Selection>,
+    /// The category word of the query and its embedding (see
+    /// `domain::category`), set by the caller when the query has one: turns
+    /// on the category leg. `None` = no category leg.
+    pub category: Option<CategoryProbe>,
+    /// Category-leg weight for this call: `None` = `[retrieval]
+    /// category_weight`. (Not exposed on MCP; `eval` compares weights.)
+    pub category_weight: Option<f64>,
+}
+
+/// A query's category word and its embedding.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CategoryProbe {
+    pub word: String,
+    pub embedding: Vec<f32>,
 }
 
 /// Temporal filter for memory queries

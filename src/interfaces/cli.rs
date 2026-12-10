@@ -1176,6 +1176,15 @@ fn eval_variants() -> Vec<(String, crate::domain::models::RecallOptions)> {
             },
         )
     };
+    let c = |name: &str, w: f64| {
+        (
+            name.to_string(),
+            RecallOptions {
+                category_weight: Some(w),
+                ..Default::default()
+            },
+        )
+    };
     vec![
         ("configured".to_string(), RecallOptions::default()),
         v("no turn cap, graph off", false, 0, 0),
@@ -1201,6 +1210,9 @@ fn eval_variants() -> Vec<(String, crate::domain::models::RecallOptions)> {
             1,
         ),
         v("turn cap 2, graph on", true, 0, 2),
+        c("category leg off", 0.0),
+        c("category weight 0.5", 0.5),
+        c("category weight 2", 2.0),
     ]
 }
 
