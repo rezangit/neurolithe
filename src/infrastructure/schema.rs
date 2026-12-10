@@ -478,6 +478,29 @@ pub fn init_ltm_schema(conn: &Connection, vector_dimension: usize) -> rusqlite::
     Ok(())
 }
 
+/// LTM schema v4: result reports from real use (see `domain::reports`).
+/// Labels, not derived data: no reset or refile touches them. Idempotent.
+pub fn create_ltm_reports(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS result_reports (
+            id INTEGER PRIMARY KEY,
+            reported_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+            tool TEXT NOT NULL,
+            problem TEXT NOT NULL,
+            query TEXT NOT NULL DEFAULT '',
+            expected TEXT NOT NULL DEFAULT '',
+            data_id TEXT,
+            branch TEXT,
+            got TEXT,
+            note TEXT,
+            status TEXT NOT NULL DEFAULT 'open',
+            resolved_at TEXT,
+            checked_at TEXT,
+            passed INTEGER
+        );",
+    )
+}
+
 /// LTM v2: each document's **full** text, keyed by `data_id`, with a
 /// full-text index over it. A leaf's summary and embedding only see the
 /// start of a long document (without a chat model, its first ~1,000

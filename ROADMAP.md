@@ -102,11 +102,18 @@ Directions, search staying free of model calls:
 Placed after item 2 because it touches STM retrieval, which the benchmark
 baseline guards; it does not block the other items.
 
-## 8. Capture poor results from real use
+## 8. Capture poor results from real use — ✅ done (0.12.0)
 
-Real use is better evidence than the benchmark. When a caller gets a poor
-result (wrong, missing or stale fact), record the case — query, what came
-back, what was expected — in a form that can be added to
-`eval/retrieval.json` (or `eval/placement.json` for a misfiled document),
-so later work has a labelled set drawn from actual use. A small MCP tool
-(`report_result`) or a `neurolithe eval add` command would do.
+Real use is better evidence than the benchmark. Done as the
+`report_result` MCP tool (query, what came back, what was expected — a
+phrase or a `data_id`; or a misfiled document and its right branch), the
+`inspect` view `reports`, and `neurolithe reports list|add|check|resolve`.
+Reports stay in the workspace's own store rather than in
+`eval/retrieval.json` / `eval/placement.json`, because real cases carry
+private data; `reports check` replays them against the current memory, so
+they act as a regression set drawn from actual use.
+
+- Left open: a replay matches facts by the words of `expected`, not by
+  meaning, so a correct fact worded differently fails; `reports list
+  --json` is the starting point for turning a case into a synthetic eval
+  entry by hand.

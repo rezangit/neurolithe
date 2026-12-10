@@ -109,6 +109,40 @@ pub async fn call(manager: &WorkspaceManager, tool: &str, args: &Args<'_>) -> Ar
             };
             Outcome::json(svc.documents.remember(doc).await, "")
         }
+        "report_result" => {
+            use crate::domain::reports::{NewReport, ReportProblem, ReportTool};
+            let tool_name = args.req_str("tool", MAX_ID_BYTES)?;
+            let tool = ReportTool::parse(tool_name)
+                .ok_or_else(|| format!("'tool' must be one of {}", ReportTool::NAMES.join(", ")))?;
+            let problem_name = args.req_str("problem", MAX_ID_BYTES)?;
+            let problem = ReportProblem::parse(problem_name).ok_or_else(|| {
+                format!(
+                    "'problem' must be one of {}",
+                    ReportProblem::NAMES.join(", ")
+                )
+            })?;
+            let opt = |name: &str, max: usize| -> ArgResult<Option<String>> {
+                Ok(args.opt_str(name, max)?.map(str::to_string))
+            };
+            let report = NewReport {
+                tool: Some(tool),
+                problem: Some(problem),
+                query: opt("query", MAX_QUERY_BYTES)?.unwrap_or_default(),
+                expected: opt("expected", MAX_QUERY_BYTES)?.unwrap_or_default(),
+                data_id: opt("data_id", MAX_ID_BYTES)?,
+                branch: opt("branch", MAX_ID_BYTES)?,
+                got: opt("got", MAX_QUERY_BYTES)?,
+                note: opt("note", MAX_QUERY_BYTES)?,
+            };
+            // An incomplete report is the caller's mistake: say what's missing.
+            let (tool, problem, report) = report.validated()?;
+            let report = NewReport {
+                tool: Some(tool),
+                problem: Some(problem),
+                ..report
+            };
+            Outcome::json(svc.reports.add(report), "Failed to record the report")
+        }
         // --- workspaces (physically separate memories) ---
         "workspace_current" => Outcome::json(manager.current_info(), ""),
         "workspace_list" => Outcome::json(manager.list(), ""),
@@ -290,6 +324,18 @@ fn inspect(
         "placement" => {
             let sample = args.count("sample", 30, 1, MAX_SAMPLE)?;
             Outcome::json(intro.placement_debug(sample), CTX)
+        }
+        "reports" => {
+            let limit = args.count("limit", 20, 1, MAX_LIST_LIMIT)?;
+            let offset = args.count("offset", 0, 0, MAX_OFFSET)?;
+            let listed = svc.reports.counts().and_then(|(open, resolved)| {
+                Ok(serde_json::json!({
+                    "open": open,
+                    "resolved": resolved,
+                    "reports": svc.reports.list(false, limit, offset)?,
+                }))
+            });
+            Outcome::json(listed, CTX)
         }
         other => return Err(format!("unknown view {other:?}")),
     })

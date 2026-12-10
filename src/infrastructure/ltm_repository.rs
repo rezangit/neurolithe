@@ -7,6 +7,7 @@
 use crate::domain::ltm::{
     DocumentBody, Leaf, LtmRepository, Provenance, SpineSeed, TreeEdge, TreeNode, TreeNodeKind,
 };
+use crate::domain::reports::{NewReport, ReportProblem, ReportTool, ResultReport};
 use crate::infrastructure::embedding_codec::{as_blob, from_blob};
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -721,6 +722,99 @@ impl LtmRepository for SqliteLtmRepository {
         }
         tx.commit()?;
         Ok(())
+    }
+
+    fn add_report(
+        &self,
+        tool: ReportTool,
+        problem: ReportProblem,
+        report: &NewReport,
+    ) -> Result<i64> {
+        crate::infrastructure::schema::create_ltm_reports(&self.conn)?;
+        self.conn.execute(
+            "INSERT INTO result_reports
+                 (tool, problem, query, expected, data_id, branch, got, note)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                tool.as_str(),
+                problem.as_str(),
+                report.query,
+                report.expected,
+                report.data_id,
+                report.branch,
+                report.got,
+                report.note
+            ],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    fn reports(&self, open_only: bool, limit: usize, offset: usize) -> Result<Vec<ResultReport>> {
+        crate::infrastructure::schema::create_ltm_reports(&self.conn)?;
+        let mut stmt = self.conn.prepare(
+            "SELECT id, reported_at, tool, problem, query, expected, data_id, branch, got,
+                    note, status, resolved_at, checked_at, passed
+             FROM result_reports
+             WHERE ?1 = 0 OR status = 'open'
+             ORDER BY id DESC LIMIT ?2 OFFSET ?3",
+        )?;
+        let rows = stmt.query_map(
+            params![open_only as i64, limit as i64, offset as i64],
+            |r| {
+                let tool: String = r.get(2)?;
+                let problem: String = r.get(3)?;
+                Ok(ResultReport {
+                    id: r.get(0)?,
+                    reported_at: r.get(1)?,
+                    tool: ReportTool::parse(&tool).unwrap_or(ReportTool::QueryMemory),
+                    problem: ReportProblem::parse(&problem).unwrap_or(ReportProblem::Wrong),
+                    query: r.get(4)?,
+                    expected: r.get(5)?,
+                    data_id: r.get(6)?,
+                    branch: r.get(7)?,
+                    got: r.get(8)?,
+                    note: r.get(9)?,
+                    status: r.get(10)?,
+                    resolved_at: r.get(11)?,
+                    checked_at: r.get(12)?,
+                    passed: r.get::<_, Option<i64>>(13)?.map(|p| p != 0),
+                })
+            },
+        )?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    fn report_counts(&self) -> Result<(usize, usize)> {
+        crate::infrastructure::schema::create_ltm_reports(&self.conn)?;
+        Ok(self.conn.query_row(
+            "SELECT COALESCE(SUM(status = 'open'), 0), COALESCE(SUM(status <> 'open'), 0)
+             FROM result_reports",
+            [],
+            |r| Ok((r.get::<_, i64>(0)? as usize, r.get::<_, i64>(1)? as usize)),
+        )?)
+    }
+
+    fn record_report_check(&self, id: i64, passed: bool) -> Result<()> {
+        crate::infrastructure::schema::create_ltm_reports(&self.conn)?;
+        self.conn.execute(
+            "UPDATE result_reports
+             SET checked_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), passed = ?2
+             WHERE id = ?1",
+            params![id, passed as i64],
+        )?;
+        Ok(())
+    }
+
+    fn resolve_report(&self, id: i64) -> Result<bool> {
+        crate::infrastructure::schema::create_ltm_reports(&self.conn)?;
+        let changed = self.conn.execute(
+            "UPDATE result_reports
+             SET status = 'resolved',
+                 resolved_at = COALESCE(resolved_at, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+             WHERE id = ?1",
+            params![id],
+        )?;
+        Ok(changed > 0)
     }
 
     fn concept_definitions(&self) -> Result<Vec<(i64, String)>> {

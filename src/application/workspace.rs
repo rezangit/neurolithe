@@ -61,6 +61,8 @@ pub struct WorkspaceServices {
     pub query: QueryService,
     /// LTM document filing (`remember_document`).
     pub documents: DocumentService,
+    /// Result reports from real use (`report_result`).
+    pub reports: crate::application::reports::ReportService,
 }
 
 /// An opened workspace: its name plus the services over its stores.

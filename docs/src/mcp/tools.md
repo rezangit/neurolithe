@@ -11,6 +11,7 @@ Every tool works on the **active workspace**. Tool failures come back as a resul
 | [`query_memory`](#query_memory) | Search short-term memory | writes, idempotent |
 | [`recall_ltm`](#recall_ltm) | Search the long-term archive | read-only, idempotent |
 | [`remember_document`](#remember_document) | File a document | writes |
+| [`report_result`](#report_result) | Report a poor result | writes |
 | [`workspace_current`](#workspace_current) | Active workspace | read-only, idempotent |
 | [`workspace_list`](#workspace_list) | List workspaces | read-only, idempotent |
 | [`workspace_create`](#workspace_create) | Create a workspace | writes, idempotent, pinned: hidden |
@@ -92,6 +93,23 @@ Annotations: `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint: f
 | `tags` | string[] | no | Optional tags. (≤ 64 items) |
 | `title` | string | no | Human-facing title. Defaults to the first line of text. (≤ 4,096 bytes) |
 
+### report_result
+
+**Report a poor result** — Record a poor result from real use, so it becomes a labelled case: a query_memory or recall_ltm call that returned a wrong, missing or stale answer, or a document filed under the wrong branch (tool "placement", problem "misfiled"). Give the query and what should have come back: `expected`, a short phrase a correct hit contains, and/or `data_id`, the right document. For a misfiled document give its `data_id` and the `branch` it belongs under. Reports stay in this workspace; the operator replays them with `neurolithe reports check`. Returns {id, open_reports}. Only report a result you are confident is wrong.
+
+Annotations: `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint: false`, `openWorldHint: false`.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `tool` | `query_memory` \| `recall_ltm` \| `placement` | yes | The tool whose result was poor; "placement" for a misfiled document. |
+| `problem` | `wrong` \| `missing` \| `stale` \| `misfiled` | yes | wrong (a wrong hit ranked first), missing (the right one never came back), stale (an out-of-date fact came back), misfiled (placement only). |
+| `branch` | string | no | Placement only: the branch path the document belongs under, e.g. "garden/tools". (≤ 256 bytes) |
+| `data_id` | string | no | The document a correct result returns, or the misfiled document. (≤ 256 bytes) |
+| `expected` | string | no | What a correct result says: a short phrase every correct hit contains (all its words must appear), or a description of the right document. (≤ 4,096 bytes) |
+| `got` | string | no | What came back instead (a short summary). (≤ 4,096 bytes) |
+| `note` | string | no | Anything else worth knowing about the case. (≤ 4,096 bytes) |
+| `query` | string | no | The query as it was sent (query_memory / recall_ltm). (≤ 4,096 bytes) |
+
 ## Workspace tools
 
 ### workspace_current
@@ -155,21 +173,21 @@ Annotations: `readOnlyHint: false`, `destructiveHint: true`, `idempotentHint: tr
 
 ### inspect
 
-**Inspect memory** — Read-only look inside the active workspace's memory (a "CT scan"); never calls an LLM. Pick what to see with `view`: stats (full metrics of both stores), health (compact summary), stm (list STM facts), ltm_map (top layers of the LTM concept tree), node (one LTM node with its children and documents), subtree (a branch of the LTM tree), trace (where a document lives, by data_id), placement (distance calibration for the placement thresholds). Arguments that belong to another view are rejected.
+**Inspect memory** — Read-only look inside the active workspace's memory (a "CT scan"); never calls an LLM. Pick what to see with `view`: stats (full metrics of both stores), health (compact summary), stm (list STM facts), ltm_map (top layers of the LTM concept tree), node (one LTM node with its children and documents), subtree (a branch of the LTM tree), trace (where a document lives, by data_id), placement (distance calibration for the placement thresholds), reports (recorded poor results, newest first). Arguments that belong to another view are rejected.
 
 Annotations: `readOnlyHint: true`, `idempotentHint: true`, `openWorldHint: false`.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `view` | `stats` \| `health` \| `stm` \| `ltm_map` \| `node` \| `subtree` \| `trace` \| `placement` | yes | What to inspect. |
+| `view` | `stats` \| `health` \| `stm` \| `ltm_map` \| `node` \| `subtree` \| `trace` \| `placement` \| `reports` | yes | What to inspect. |
 | `child_limit` | integer | no | [node] Max children/leaves to return. Defaults to 50. (1–500) |
 | `child_offset` | integer | no | [node] Children/leaves to skip (pagination). Defaults to 0. (≥ 0) |
 | `contains` | string | no | [stm] Case-insensitive substring the fact text must contain. (≤ 4,096 bytes) |
 | `data_id` | string | no | [trace] The document's data_id (required by this view). (≤ 256 bytes) |
 | `depth` | integer | no | [ltm_map, subtree] Number of layers. Defaults to 3 for ltm_map, 2 for subtree. (1–10) |
 | `id` | integer | no | [node, subtree] The LTM node id (required by these views). |
-| `limit` | integer | no | [stm] Max facts to return. Defaults to 20. (1–500) |
-| `offset` | integer | no | [stm] Facts to skip (pagination). Defaults to 0. (≥ 0) |
+| `limit` | integer | no | [stm, reports] Max facts or reports to return. Defaults to 20. (1–500) |
+| `offset` | integer | no | [stm, reports] Facts or reports to skip (pagination). Defaults to 0. (≥ 0) |
 | `sample` | integer | no | [placement] Number of document leaves to probe. Defaults to 30. (1–500) |
 | `status` | `active` \| `archived` | no | [stm] Only facts with this status. |
 | `summary_max_chars` | integer | no | [node] Cap each summary to this many chars (0 = full). Defaults to 200. (0–100,000) |
@@ -184,3 +202,4 @@ Annotations: `readOnlyHint: true`, `idempotentHint: true`, `openWorldHint: false
 | `subtree` | `id`, `depth` | A branch of concepts below an LTM node. |
 | `trace` | `data_id` | Where a document lives: its LTM leaf and ancestor branch, and how many STM facts carry its data_id. |
 | `placement` | `sample` | {thresholds, probes}: the effective distance thresholds (including placement_min_margin) with their source (config / model_default / fallback), and for a sample of document leaves the nearest and runner-up concepts (never the root) with their distances, the margin between them, and the placement decision under the current settings (file / inbox_too_far / inbox_ambiguous). Used to tune the placement cutoff and margin. |
+| `reports` | `limit`, `offset` | {open, resolved, reports}: the poor results recorded with report_result, newest first, each with its last replay (checked_at, passed) when one ran. Paged. |

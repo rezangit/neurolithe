@@ -26,6 +26,7 @@
 - [Tool: query_memory](./mcp/query-memory.md)
 - [Tool: remember_document](./mcp/remember-document.md)
 - [Tool: recall_ltm](./mcp/recall-ltm.md)
+- [Tool: report_result](./mcp/report-result.md)
 - [Workspace tools](./mcp/workspaces.md)
 
 # Theory

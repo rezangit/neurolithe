@@ -3,6 +3,36 @@
 All notable changes to NeuroLithe are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.12.0] — 2026-12-09
+
+Closes ROADMAP item 8 (capture poor results from real use). No change to
+search, ingestion or placement; no new model calls outside
+`neurolithe reports check` (one embedding call per replayed query).
+
+### Added
+
+- **`report_result` MCP tool**: records a poor `query_memory` /
+  `recall_ltm` result (`wrong`, `missing`, `stale`) or a misfiled document
+  (`placement`, `misfiled`): the query, what came back (`got`), and what
+  should have — `expected` (a phrase every correct hit contains) and/or
+  `data_id` (the right document); `branch` for a misfiled document.
+  Returns `{id, open_reports}`; incomplete reports are refused.
+- **`inspect` view `reports`** (`limit`, `offset`): `{open, resolved,
+  reports}`, newest first, with each report's last replay.
+- **`neurolithe reports list|add|check|resolve`**: `check` replays every
+  report against the selected workspace (a query the way its tool runs it;
+  a misfiled document by where it is filed now), records the outcome on
+  the report, and exits 1 if any fails. Resolved reports keep being
+  replayed, as a regression set drawn from real use.
+
+### Changed
+
+- **LTM schema v4** (automatic, with the usual pre-migration backup): a
+  `result_reports` table. Reports are labels, not derived data: resets,
+  `refile` and `grow` keep them. A 0.11 binary refuses a v4 store; to roll
+  back, restore the automatic `ltm.sqlite.bak-v3-…` backup.
+- The server's `initialize` instructions mention `report_result`.
+
 ## [0.11.0] — 2026-12-09
 
 Closes ROADMAP item 3 (smart tree growth); marks item 1 (reference

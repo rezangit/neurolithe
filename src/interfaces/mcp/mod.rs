@@ -40,8 +40,9 @@ use transport::LineTransport;
 const INSTRUCTIONS: &str = "NeuroLithe is your memory. Short-term memory: push_dialogue \
     (each conversation turn), store_memory (one explicit fact), query_memory (search recent \
     facts). Long-term archive: remember_document (file a document or note), recall_ltm (find \
-    one). Each workspace is a separate memory; workspace_* tools manage them. inspect is a \
-    read-only look inside the stores, for debugging.";
+    one). report_result records a result that was wrong or missing, so it can be fixed. Each \
+    workspace is a separate memory; workspace_* tools manage them. inspect is a read-only look \
+    inside the stores, for debugging.";
 
 /// The MCP server. A cheap handle: clones share the same state.
 #[derive(Clone)]

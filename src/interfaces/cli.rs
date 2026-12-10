@@ -181,6 +181,11 @@ pub enum Command {
         #[arg(long)]
         verbose: bool,
     },
+    /// Poor results recorded from real use (the `report_result` tool): list
+    /// them, add one, replay them against the selected workspace, or mark one
+    /// resolved. Reports live in the workspace's own store.
+    #[command(subcommand)]
+    Reports(ReportsCommand),
     /// Print the MCP tool reference: Markdown (the docs page) or the
     /// `tools/list` JSON. Reads no config.
     Tools {
@@ -192,6 +197,62 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ReportsCommand {
+    /// List the reports, newest first
+    List {
+        /// Only open (unresolved) reports
+        #[arg(long)]
+        open: bool,
+        /// Print them as JSON (the form to keep or turn into an eval case)
+        #[arg(long)]
+        json: bool,
+    },
+    /// Record a report by hand (same fields as the `report_result` tool)
+    Add {
+        /// query_memory, recall_ltm or placement
+        #[arg(long)]
+        tool: String,
+        /// wrong, missing, stale or misfiled
+        #[arg(long)]
+        problem: String,
+        #[arg(long, default_value = "")]
+        query: String,
+        /// A short phrase every correct hit contains
+        #[arg(long, default_value = "")]
+        expected: String,
+        /// The right document (recall), or the misfiled one (placement)
+        #[arg(long)]
+        data_id: Option<String>,
+        /// Placement: the branch path the document belongs under
+        #[arg(long)]
+        branch: Option<String>,
+        #[arg(long)]
+        got: Option<String>,
+        #[arg(long)]
+        note: Option<String>,
+    },
+    /// Replay the reports against the selected workspace: run each query the
+    /// way its tool does (one embedding call; a query_memory replay
+    /// reinforces what it returns, like any read) or look up where a misfiled
+    /// document is now. Resolved reports are replayed too, as a regression
+    /// check. Records each outcome on its report.
+    Check {
+        /// Only open reports
+        #[arg(long)]
+        open: bool,
+        /// Only this report
+        #[arg(long)]
+        id: Option<i64>,
+        /// Search depth (default: the tool's own, 30 for query_memory and 10
+        /// for recall_ltm)
+        #[arg(long)]
+        k: Option<usize>,
+    },
+    /// Mark a report resolved (it stays, and `check` keeps replaying it)
+    Resolve { id: i64 },
 }
 
 #[derive(Debug, Subcommand)]
@@ -343,6 +404,10 @@ pub fn main_entry() -> Result<i32> {
                 &mut std::io::stdout(),
             ))?;
             Ok(0)
+        }
+        Some(Command::Reports(cmd)) => {
+            let config = load_config(&opts)?;
+            run_local(reports_command(&config, cmd, &mut std::io::stdout()))
         }
         Some(Command::Grow {
             dry_run,
@@ -845,6 +910,146 @@ pub async fn refile_command(
         }
     }
     Ok(())
+}
+
+/// `neurolithe reports`: see [`ReportsCommand`] and `application::reports`.
+/// Returns the exit code: `check` exits 1 when a replay fails.
+pub async fn reports_command(
+    config: &AppConfig,
+    cmd: ReportsCommand,
+    out: &mut dyn Write,
+) -> Result<i32> {
+    use crate::application::workspace::WorkspaceHost;
+    use crate::domain::reports::{NewReport, ReportProblem, ReportTool};
+    existing_workspace(config, &config.workspace)?;
+    let host = crate::daemon::SqliteWorkspaceHost::new(
+        config.clone(),
+        crate::daemon::build_models(config),
+    );
+    let svc = host.open(&config.workspace).await?;
+    let reports = &svc.reports;
+    match cmd {
+        ReportsCommand::List { open, json } => {
+            let listed = reports.list(open, usize::MAX >> 1, 0)?;
+            if json {
+                writeln!(out, "{}", serde_json::to_string_pretty(&listed)?)?;
+                return Ok(0);
+            }
+            let (open_n, resolved_n) = reports.counts()?;
+            writeln!(
+                out,
+                "{open_n} open, {resolved_n} resolved report(s) in workspace {:?}",
+                config.workspace
+            )?;
+            for r in &listed {
+                let target = match (&r.data_id, &r.branch) {
+                    (Some(d), Some(b)) => format!("{d} -> {b}"),
+                    (Some(d), None) => d.clone(),
+                    _ => format!("{:?}", r.expected),
+                };
+                let check = match (r.passed, &r.checked_at) {
+                    (Some(true), Some(at)) => format!("  [passed {at}]"),
+                    (Some(false), Some(at)) => format!("  [failed {at}]"),
+                    _ => String::new(),
+                };
+                writeln!(
+                    out,
+                    "  #{:<4} {:<8} {:<12} {:<8} {}{}{}",
+                    r.id,
+                    r.status,
+                    r.tool.as_str(),
+                    r.problem.as_str(),
+                    if r.query.is_empty() {
+                        String::new()
+                    } else {
+                        format!("{:?} -> ", r.query)
+                    },
+                    target,
+                    check
+                )?;
+            }
+            Ok(0)
+        }
+        ReportsCommand::Add {
+            tool,
+            problem,
+            query,
+            expected,
+            data_id,
+            branch,
+            got,
+            note,
+        } => {
+            let report = NewReport {
+                tool: Some(ReportTool::parse(&tool).ok_or_else(|| {
+                    anyhow::anyhow!("--tool must be one of {}", ReportTool::NAMES.join(", "))
+                })?),
+                problem: Some(ReportProblem::parse(&problem).ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "--problem must be one of {}",
+                        ReportProblem::NAMES.join(", ")
+                    )
+                })?),
+                query,
+                expected,
+                data_id,
+                branch,
+                got,
+                note,
+            };
+            let added = reports.add(report)?;
+            writeln!(
+                out,
+                "Recorded report #{} ({} open).",
+                added.id, added.open_reports
+            )?;
+            Ok(0)
+        }
+        ReportsCommand::Check { open, id, k } => {
+            let mut listed = reports.list(open, usize::MAX >> 1, 0)?;
+            if let Some(id) = id {
+                listed.retain(|r| r.id == id);
+                if listed.is_empty() {
+                    anyhow::bail!("no report #{id}");
+                }
+            }
+            listed.reverse(); // oldest first
+            let results = reports
+                .check(&listed, &svc.query, &svc.introspection, k)
+                .await?;
+            let passed = results.iter().filter(|r| r.passed).count();
+            for (r, report) in results.iter().zip(&listed) {
+                let rank = r.rank.map(|n| format!(" (rank {n})")).unwrap_or_default();
+                let detail = r
+                    .detail
+                    .as_deref()
+                    .map(|d| format!(": {d}"))
+                    .unwrap_or_default();
+                writeln!(
+                    out,
+                    "  #{:<4} {} {:<12} {:<8} {}{rank}{detail}",
+                    r.id,
+                    if r.passed { "PASS" } else { "FAIL" },
+                    r.tool.as_str(),
+                    report.status,
+                    if report.query.is_empty() {
+                        report.data_id.clone().unwrap_or_default()
+                    } else {
+                        format!("{:?}", report.query)
+                    },
+                )?;
+            }
+            writeln!(out, "{passed} of {} report(s) pass.", results.len())?;
+            Ok(if passed == results.len() { 0 } else { 1 })
+        }
+        ReportsCommand::Resolve { id } => {
+            if !reports.resolve(id)? {
+                anyhow::bail!("no report #{id}");
+            }
+            writeln!(out, "Report #{id} resolved.")?;
+            Ok(0)
+        }
+    }
 }
 
 /// `neurolithe grow`: grow the selected workspace's long-term tree (see

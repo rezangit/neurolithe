@@ -245,6 +245,7 @@ impl SqliteWorkspaceHost {
                 self.models.chat.clone(),
                 &repos.thresholds,
             ),
+            reports: crate::application::reports::ReportService::new(repos.ltm.clone()),
         }
     }
 }

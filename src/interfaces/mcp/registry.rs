@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use super::limits::*;
 use crate::application::ltm_retrieval::RECALL_MAX_K;
+use crate::domain::reports::{ReportProblem, ReportTool};
 use crate::domain::tuning::MAX_DIALOGUE_K;
 
 /// Which part of the docs a tool belongs to.
@@ -157,6 +158,22 @@ pub const TOOLS: &[ToolDef] = &[
         needs_switching: false,
     },
     ToolDef {
+        name: "report_result",
+        title: "Report a poor result",
+        group: Group::Memory,
+        description: "Record a poor result from real use, so it becomes a labelled case: a \
+            query_memory or recall_ltm call that returned a wrong, missing or stale answer, or a \
+            document filed under the wrong branch (tool \"placement\", problem \"misfiled\"). \
+            Give the query and what should have come back: `expected`, a short phrase a correct \
+            hit contains, and/or `data_id`, the right document. For a misfiled document give its \
+            `data_id` and the `branch` it belongs under. Reports stay in this workspace; the \
+            operator replays them with `neurolithe reports check`. Returns {id, open_reports}. \
+            Only report a result you are confident is wrong.",
+        input_schema: report_result_schema,
+        hints: ADDITIVE,
+        needs_switching: false,
+    },
+    ToolDef {
         name: "workspace_current",
         title: "Active workspace",
         group: Group::Workspace,
@@ -240,8 +257,8 @@ pub const TOOLS: &[ToolDef] = &[
             health (compact summary), stm (list STM facts), ltm_map (top layers of the LTM \
             concept tree), node (one LTM node with its children and documents), subtree (a branch \
             of the LTM tree), trace (where a document lives, by data_id), placement (distance \
-            calibration for the placement thresholds). Arguments that belong to another view are \
-            rejected.",
+            calibration for the placement thresholds), reports (recorded poor results, newest \
+            first). Arguments that belong to another view are rejected.",
         input_schema: inspect_schema,
         hints: READ_ONLY,
         needs_switching: false,
@@ -301,6 +318,12 @@ pub const INSPECT_VIEWS: &[ViewDef] = &[
             current settings (file / inbox_too_far / inbox_ambiguous). Used to tune the placement \
             cutoff and margin.",
         params: &["sample"],
+    },
+    ViewDef {
+        name: "reports",
+        description: "{open, resolved, reports}: the poor results recorded with report_result, \
+            newest first, each with its last replay (checked_at, passed) when one ran. Paged.",
+        params: &["limit", "offset"],
     },
 ];
 
@@ -515,6 +538,22 @@ fn remember_document_schema() -> Value {
     )
 }
 
+fn report_result_schema() -> Value {
+    object(
+        json!({
+            "tool": { "type": "string", "enum": ReportTool::NAMES, "description": "The tool whose result was poor; \"placement\" for a misfiled document." },
+            "problem": { "type": "string", "enum": ReportProblem::NAMES, "description": "wrong (a wrong hit ranked first), missing (the right one never came back), stale (an out-of-date fact came back), misfiled (placement only)." },
+            "query": { "type": "string", "maxLength": MAX_QUERY_BYTES, "description": "The query as it was sent (query_memory / recall_ltm)." },
+            "expected": { "type": "string", "maxLength": MAX_QUERY_BYTES, "description": "What a correct result says: a short phrase every correct hit contains (all its words must appear), or a description of the right document." },
+            "data_id": { "type": "string", "maxLength": MAX_ID_BYTES, "description": "The document a correct result returns, or the misfiled document." },
+            "branch": { "type": "string", "maxLength": MAX_ID_BYTES, "description": "Placement only: the branch path the document belongs under, e.g. \"garden/tools\"." },
+            "got": { "type": "string", "maxLength": MAX_QUERY_BYTES, "description": "What came back instead (a short summary)." },
+            "note": { "type": "string", "maxLength": MAX_QUERY_BYTES, "description": "Anything else worth knowing about the case." }
+        }),
+        &["tool", "problem"],
+    )
+}
+
 fn name_required_schema() -> Value {
     object(json!({ "name": name_prop() }), &["name"])
 }
@@ -554,11 +593,11 @@ fn inspect_schema() -> Value {
             },
             "limit": {
                 "type": "integer", "minimum": 1, "maximum": MAX_LIST_LIMIT,
-                "description": format!("{} Max facts to return. Defaults to 20.", used_by("limit"))
+                "description": format!("{} Max facts or reports to return. Defaults to 20.", used_by("limit"))
             },
             "offset": {
                 "type": "integer", "minimum": 0,
-                "description": format!("{} Facts to skip (pagination). Defaults to 0.", used_by("offset"))
+                "description": format!("{} Facts or reports to skip (pagination). Defaults to 0.", used_by("offset"))
             },
             "status": {
                 "type": "string", "enum": ["active", "archived"],
