@@ -354,6 +354,46 @@ pub trait LtmRepository {
         Ok(())
     }
 
+    /// Record a result report (see [`crate::domain::reports`]); returns its
+    /// id. Reports are labels, not derived data: resets keep them.
+    fn add_report(
+        &self,
+        tool: crate::domain::reports::ReportTool,
+        problem: crate::domain::reports::ReportProblem,
+        report: &crate::domain::reports::NewReport,
+    ) -> Result<i64> {
+        let _ = (tool, problem, report);
+        anyhow::bail!("this store does not keep result reports")
+    }
+
+    /// Reports, newest first; `open_only` leaves out resolved ones.
+    fn reports(
+        &self,
+        open_only: bool,
+        limit: usize,
+        offset: usize,
+    ) -> Result<Vec<crate::domain::reports::ResultReport>> {
+        let _ = (open_only, limit, offset);
+        Ok(Vec::new())
+    }
+
+    /// `(open, resolved)` report counts.
+    fn report_counts(&self) -> Result<(usize, usize)> {
+        Ok((0, 0))
+    }
+
+    /// Record the outcome of replaying report `id`.
+    fn record_report_check(&self, id: i64, passed: bool) -> Result<()> {
+        let _ = (id, passed);
+        Ok(())
+    }
+
+    /// Mark report `id` resolved (`false` if there is no such report).
+    fn resolve_report(&self, id: i64) -> Result<bool> {
+        let _ = id;
+        Ok(false)
+    }
+
     /// Every document leaf with exactly one parent: `(leaf id, parent id,
     /// stored embedding)`, for re-filing. A leaf under several parents
     /// (filed by hand into more than one branch) is left out.

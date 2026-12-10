@@ -13,6 +13,7 @@ pub mod monitoring;
 pub mod placement_eval;
 pub mod query_service;
 pub mod reembed;
+pub mod reports;
 pub mod reset_service;
 pub mod retrieval;
 pub mod scheduler;

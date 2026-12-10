@@ -64,6 +64,7 @@ const EXPECTED_TOOLS: &[&str] = &[
     "query_memory",
     "recall_ltm",
     "remember_document",
+    "report_result",
     "workspace_current",
     "workspace_list",
     "workspace_create",

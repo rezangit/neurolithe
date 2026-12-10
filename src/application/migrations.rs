@@ -15,9 +15,9 @@
 use crate::domain::models::WORKSPACE_TENANT;
 use crate::domain::ports::EmbeddingIdentity;
 use crate::infrastructure::schema::{
-    LTM_VEC_TABLES, STM_VEC_TABLES, create_ltm_doc_bodies, create_ltm_vec_tables,
-    create_stm_data_id_index, create_stm_edge_indexes, create_stm_vec_table, drop_vec_tables,
-    init_ltm_schema, init_schema, vec_table_dim,
+    LTM_VEC_TABLES, STM_VEC_TABLES, create_ltm_doc_bodies, create_ltm_reports,
+    create_ltm_vec_tables, create_stm_data_id_index, create_stm_edge_indexes, create_stm_vec_table,
+    drop_vec_tables, init_ltm_schema, init_schema, vec_table_dim,
 };
 use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -78,9 +78,9 @@ impl StoreKind {
 /// and dataId indexes, v4 stemmed fact index + searchable dialogue + entity
 /// kind, v5 searchable fact questions, v6 fact graph, v7 cleaned entities).
 pub const STM_SCHEMA_VERSION: i64 = 7;
-/// LTM schema version: 3 (v1 base schema + meta, v2 full-text document
-/// bodies, v3 stemmed document index).
-pub const LTM_SCHEMA_VERSION: i64 = 3;
+/// LTM schema version: 4 (v1 base schema + meta, v2 full-text document
+/// bodies, v3 stemmed document index, v4 result reports).
+pub const LTM_SCHEMA_VERSION: i64 = 4;
 
 /// State threaded through one migration run.
 pub struct MigrationCtx {
@@ -103,7 +103,12 @@ const STM_MIGRATIONS: &[Migration] = &[
     stm_v6_graph,
     stm_v7_entities,
 ];
-const LTM_MIGRATIONS: &[Migration] = &[ltm_v1_base, ltm_v2_document_bodies, ltm_v3_stemming];
+const LTM_MIGRATIONS: &[Migration] = &[
+    ltm_v1_base,
+    ltm_v2_document_bodies,
+    ltm_v3_stemming,
+    ltm_v4_reports,
+];
 
 fn create_meta_table(tx: &Transaction) -> Result<()> {
     tx.execute(
@@ -603,6 +608,12 @@ fn ltm_v2_document_bodies(tx: &Transaction, ctx: &mut MigrationCtx) -> Result<()
 /// bodies; see [`create_ltm_doc_bodies`]).
 fn ltm_v3_stemming(tx: &Transaction, _ctx: &mut MigrationCtx) -> Result<()> {
     create_ltm_doc_bodies(tx)?;
+    Ok(())
+}
+
+/// v4: result reports from real use (see [`create_ltm_reports`]).
+fn ltm_v4_reports(tx: &Transaction, _ctx: &mut MigrationCtx) -> Result<()> {
+    create_ltm_reports(tx)?;
     Ok(())
 }
 
@@ -1106,8 +1117,8 @@ mod tests {
         .unwrap();
 
         let report = migrate_store(&conn, StoreKind::Ltm, Some(&path), 4).unwrap();
-        assert_eq!((report.from_version, report.to_version), (1, 3));
-        assert_eq!(LTM_SCHEMA_VERSION, 3);
+        assert_eq!((report.from_version, report.to_version), (1, 4));
+        assert_eq!(LTM_SCHEMA_VERSION, 4);
         assert!(report.backup.is_some(), "backed up before migrating");
         assert_eq!(backups(&dir).len(), 1);
 
@@ -1145,7 +1156,7 @@ mod tests {
 
         // Idempotent: opening again changes nothing.
         let again = migrate_store(&conn, StoreKind::Ltm, Some(&path), 4).unwrap();
-        assert_eq!(again.from_version, 3);
+        assert_eq!(again.from_version, 4);
         assert!(again.warnings.is_empty());
     }
 
@@ -1205,7 +1216,8 @@ mod tests {
     fn fresh_ltm_store_has_document_bodies() {
         let conn = init_db(None as Option<&String>).unwrap();
         let report = migrate_store(&conn, StoreKind::Ltm, None, 4).unwrap();
-        assert_eq!(report.to_version, 3);
+        assert_eq!(report.to_version, 4);
+        assert!(table_exists(&conn, "result_reports").unwrap());
         assert!(report.warnings.is_empty(), "{:?}", report.warnings);
         assert!(table_exists(&conn, "doc_bodies").unwrap());
         assert!(table_exists(&conn, "fts_doc_bodies").unwrap());
@@ -1770,7 +1782,7 @@ mod tests {
         )
         .unwrap();
         let report = migrate_store(&conn, StoreKind::Ltm, None, 4).unwrap();
-        assert_eq!((report.from_version, report.to_version), (2, 3));
+        assert_eq!((report.from_version, report.to_version), (2, 4));
         let n: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM fts_doc_bodies WHERE fts_doc_bodies MATCH 'plumber repair pipe'",
@@ -1779,5 +1791,27 @@ mod tests {
             )
             .unwrap();
         assert_eq!(n, 1);
+    }
+
+    /// v3 → v4 adds the result-report table; existing data is untouched.
+    #[test]
+    fn ltm_v3_store_gets_result_reports() {
+        let conn = init_db(None as Option<&String>).unwrap();
+        migrate_store(&conn, StoreKind::Ltm, None, 4).unwrap();
+        conn.execute_batch(
+            "DROP TABLE result_reports;
+             INSERT INTO tree_nodes (id, name, kind) VALUES (1, 'Invoice', 'leaf');
+             UPDATE meta SET value = '3' WHERE key = 'schema_version';
+             PRAGMA user_version = 3;",
+        )
+        .unwrap();
+        let report = migrate_store(&conn, StoreKind::Ltm, None, 4).unwrap();
+        assert_eq!((report.from_version, report.to_version), (3, 4));
+        assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+        assert!(table_exists(&conn, "result_reports").unwrap());
+        let nodes: i64 = conn
+            .query_row("SELECT COUNT(*) FROM tree_nodes", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(nodes, 1);
     }
 }
