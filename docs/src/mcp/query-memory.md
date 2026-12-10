@@ -79,6 +79,10 @@ Example call:
   little). A fact found only through the graph ranks below one the other
   two legs both rank first. `graph: false` turns the graph leg off for a
   call; `[retrieval] graph_weight` (default 0.5, 0 = off) sets its weight.
+  A question that names a category ("What hobbies does Ana have?") adds a
+  fourth leg: the facts about what it names, ranked by closeness to the
+  category word (`[retrieval] category_weight`, default 1.0, 0 = off; one
+  embedding call per new word).
   Their 1-hop neighbours follow, filling only slots the direct hits left
   free.
 - Entity and period nodes (the people, places, things and months facts are

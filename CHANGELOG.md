@@ -3,6 +3,48 @@
 All notable changes to NeuroLithe are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.13.0] — 2026-12-10
+
+Closes ROADMAP item 7 (category-word questions). Search stays free of chat
+model calls; no ingest change, no migration, no re-ingest.
+
+### Added
+
+- **Category leg of search.** A question that names a category ("What
+  hobbies does Ana have?", "Which places has the family visited?", "What
+  kinds of books does Theo read?", "What are Ana's hobbies?") and names a
+  person, group or thing the graph knows gets a fourth ranked list in the
+  fusion: the facts linked to what it names (and to a named group's
+  members, "Ana's family" → "Ana's kids"), ordered by closeness to the
+  category word alone. The facts that answer such a question name
+  instances ("Ana took up pottery") and never the category word, so the
+  query's own vector, dominated by the person, ranks them no higher than
+  the rest of that person's facts. Other questions are not touched.
+- **`[retrieval] category_weight`** (default 1.0; 0 = off): the list's
+  weight. No MCP parameter.
+- `neurolithe eval` gives each question its category word, and has the
+  variants `category leg off`, `category weight 0.5` and `category weight 2`.
+
+### Measured
+
+On the labelled set, four stored extractions, configured vs leg off:
+evidence turns in the top 10 96/92, 95/94, 94/94, 95/93 of 105; in the top
+30 102/101, 103/103, 102/100, 101/101; questions with all evidence in the
+top 10 48/48, 49/49, 49/50, 50/49 of 53; single-turn questions unchanged.
+Weights 0.5 and 2 were no better than 1. With hash embeddings (no
+synonyms) the leg is neutral (top 10 85 vs 86, top 30 98 vs 97). Not kept:
+dropping a named person whose name lies inside a named group's ("Lena" in
+"Lena's family") — no consistent effect.
+
+### Cost
+
+- One embedding call for a category word the first time a process sees it
+  (kept in memory, up to 512 words); none for other questions. No chat
+  model call.
+- Search time on the labelled set: 6.5–7.6 ms per question, from
+  5.6–6.0 ms (averaged over all 53 questions, about a quarter of which
+  have a category word).
+
 ## [0.12.0] — 2026-12-09
 
 Closes ROADMAP item 8 (capture poor results from real use). No change to

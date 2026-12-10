@@ -14,10 +14,12 @@
 //! extraction prompt too). Embeddings are the configured embedder or, for
 //! tests and offline runs, [`HashEmbedder`].
 
+use crate::domain::category::category_word;
 use crate::domain::cognition::conflict_resolver::ConflictResolver;
 use crate::domain::extraction::MESSAGE_HEADING;
 use crate::domain::models::{
-    CclDefinition, Episode, REALITY_CCL, RecallOptions, SessionId, TenantId, TimeFilter,
+    CategoryProbe, CclDefinition, Episode, REALITY_CCL, RecallOptions, SessionId, TenantId,
+    TimeFilter,
 };
 use crate::domain::ports::{
     ChatModel, Embedder, ExtractedFact, ExtractedRelationship, MemoryRepository,
@@ -557,10 +559,29 @@ pub async fn run_eval(
     let mut modes = Vec::new();
     // Question embeddings, once (not part of a variant's search time).
     let mut question_embeddings = HashMap::new();
+    // And each question's category word, as a search would see it.
+    let mut categories: HashMap<String, Option<CategoryProbe>> = HashMap::new();
+    let mut word_embeddings: HashMap<String, Vec<f32>> = HashMap::new();
     for c in &set.conversations {
         for q in &c.questions {
             if !question_embeddings.contains_key(&q.q) {
                 question_embeddings.insert(q.q.clone(), embedder.inner.embed_text(&q.q).await?);
+            }
+            if !categories.contains_key(&q.q) {
+                let probe = match category_word(&q.q) {
+                    Some(word) => {
+                        if !word_embeddings.contains_key(&word) {
+                            let e = embedder.inner.embed_text(&word).await?;
+                            word_embeddings.insert(word.clone(), e);
+                        }
+                        Some(CategoryProbe {
+                            embedding: word_embeddings[&word].clone(),
+                            word,
+                        })
+                    }
+                    None => None,
+                };
+                categories.insert(q.q.clone(), probe);
             }
         }
     }
@@ -571,6 +592,10 @@ pub async fn run_eval(
         for c in &set.conversations {
             for q in &c.questions {
                 let emb = &question_embeddings[&q.q];
+                let opts = &RecallOptions {
+                    category: categories[&q.q].clone(),
+                    ..opts.clone()
+                };
                 let started = std::time::Instant::now();
                 let hits = repo.query_facts(
                     &q.q,

@@ -543,6 +543,11 @@ pub struct RetrievalConfig {
     /// The graph leg also follows the entities of this many top direct hits,
     /// at half weight (default 0 = only what the query mentions).
     pub graph_seed_hits: usize,
+    /// Weight of the category leg: for a question that names a category
+    /// ("what hobbies does Ana have?"), the facts about the people and
+    /// groups it names, ranked by closeness to the category word (default
+    /// 1.0; 0 = off). Costs one embedding of the word, cached.
+    pub category_weight: f64,
     /// At most this many facts from one dialogue turn among a recall's
     /// results, so other turns get the room (default 1; 0 = no cap). Facts
     /// over the cap still fill slots nothing else would.
@@ -567,6 +572,7 @@ impl Default for RetrievalConfig {
             max_distance: r.max_distance,
             graph_weight: r.graph_weight,
             graph_seed_hits: r.graph_seed_hits,
+            category_weight: r.category_weight,
             turn_cap: r.selection.turn_cap,
             pool_factor: r.selection.pool_factor,
         }
@@ -588,6 +594,7 @@ impl RetrievalConfig {
             max_distance: self.max_distance,
             graph_weight: self.graph_weight,
             graph_seed_hits: self.graph_seed_hits,
+            category_weight: self.category_weight,
             selection: crate::domain::selection::Selection {
                 pool_factor: self.pool_factor,
                 turn_cap: self.turn_cap,

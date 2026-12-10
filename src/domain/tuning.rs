@@ -68,6 +68,11 @@ pub struct Ranking {
     pub graph_weight: f64,
     /// Also follow the entities of this many top direct hits, at half weight.
     pub graph_seed_hits: usize,
+    /// Weight of the category leg (see `domain::category`): for a question
+    /// that names a category ("what hobbies does Ana have?"), the facts
+    /// linked to the people and groups it names, ranked by closeness to the
+    /// category word. 0 = off.
+    pub category_weight: f64,
     /// How a recall picks its k facts from the ranked candidates (see
     /// `domain::selection`).
     pub selection: crate::domain::selection::Selection,
@@ -75,6 +80,8 @@ pub struct Ranking {
 
 /// Default graph-leg weight.
 pub const DEFAULT_GRAPH_WEIGHT: f64 = 0.5;
+/// Default category-leg weight.
+pub const DEFAULT_CATEGORY_WEIGHT: f64 = 1.0;
 /// Largest accepted `graph_seed_hits`.
 pub const MAX_GRAPH_SEED_HITS: usize = 20;
 
@@ -115,6 +122,7 @@ impl Default for Ranking {
             max_distance: None,
             graph_weight: DEFAULT_GRAPH_WEIGHT,
             graph_seed_hits: 0,
+            category_weight: DEFAULT_CATEGORY_WEIGHT,
             selection: crate::domain::selection::Selection::default(),
         }
     }
@@ -135,6 +143,7 @@ impl Ranking {
             ("vector_weight", self.vector_weight),
             ("keyword_weight", self.keyword_weight),
             ("graph_weight", self.graph_weight),
+            ("category_weight", self.category_weight),
         ] {
             if !(w.is_finite() && w >= 0.0) {
                 problems.push(format!("{name} must be a finite number >= 0 (got {w})"));

@@ -196,6 +196,7 @@ passage_chars = 600    # length of a document hit's matching passage (50–8000)
 # max_distance = 1.0   # drop hits farther than this from the query (default: no cutoff)
 graph_weight = 0.5     # weight of the graph list (>= 0; 0 = off)
 graph_seed_hits = 0    # also follow the entities of this many top hits, at half weight (0–20)
+category_weight = 1.0  # weight of the category list, for "what hobbies does Ana have?" questions (>= 0; 0 = off)
 turn_cap = 1           # at most this many facts from one dialogue turn among the results (0 = no cap)
 pool_factor = 3        # candidates read to apply turn_cap, as a multiple of k (1–10)
 ```
@@ -222,6 +223,23 @@ little. With `graph_weight` below the other weights, a fact found only
 through the graph ranks below a fact either other list ranks first: one
 wrong link can't put a fact on top. `query_memory`'s `graph` argument turns
 the list off (or on) for one call.
+
+The category list (since 0.13) is for questions that name a category: "What
+hobbies does Ana have?", "Which places has the family visited?", "What
+kinds of books does Theo read?". The facts that answer them name instances
+("Ana took up pottery") and never the category word, and the question's
+vector is mostly about the person it names, so all of that person's facts
+rank alike. When a question starts `what|which [kind(s) of] <word>` followed
+by a verb such as "has", "does" or "is" (or reads "what are Ana's
+hobbies?"), and names a person, group or thing the graph knows, the list
+holds the facts linked to what it names, and to the members of a group it
+names ("Ana's family" → "Ana's kids"), ranked by closeness to the category
+word alone. The word costs one embedding call the first time it is seen
+(then it is kept in memory); no chat model is called. Other questions are
+not touched. On the labelled set it found 1–4 more evidence turns in the
+top 10 on three of four extracted stores (none fewer), and one or two
+more in the top 30 on two; single-turn questions did not change. Search
+time rose by about 1.5 ms per question on that set.
 
 Only real things become entity nodes: a person, a group of people, a place,
 an organization, an activity, a topic, a named event or outing, a title, a

@@ -11,7 +11,7 @@ regression check run once per release, not a target (see the 0.9.0 notes in
 ## 1. Reference resolver (memory → original document) — ✅ done (outside this crate)
 
 Resolved by a companion document-store MCP server that owns the originals
-(JARVIS's `ledger-mcp`: `get_document` / `get_original` by `dataId`).
+(`get_document` / `get_original` by `dataId`).
 NeuroLithe stays reference-returning; no fetch capability in this crate.
 
 <details><summary>Original note</summary>
@@ -81,7 +81,7 @@ When an agent focuses a branch, optionally pre-load that branch's summaries into
 STM so fast recall covers the current topic (`hydrate(branch)`), with
 a smart policy for what to pull and when.
 
-## 7. Category-word questions
+## 7. Category-word questions — ✅ done (0.13.0)
 
 A question names a category; the facts name instances. The store holds
 "Ana went kayaking in June", "Ana took a ceramics class" and "Ana joined a
@@ -101,6 +101,16 @@ Directions, search staying free of model calls:
 
 Placed after item 2 because it touches STM retrieval, which the benchmark
 baseline guards; it does not block the other items.
+
+**Done in 0.13.0** with the first direction, by vector rather than by entity
+type: a category leg ranks the facts linked to what the question names by
+closeness to the category word (one cached embedding; no model call, no
+re-ingest). Types turned out too coarse: "kayaking" was linked only to
+"Lena's kids", never to an activity entity. Open: the question has to name
+someone, and a person who appears in most facts (the speaker) still brings
+many off-topic facts that sit near a short category word; an ingest-time
+category label (the second direction) remains an option if real use shows
+misses.
 
 ## 8. Capture poor results from real use — ✅ done (0.12.0)
 

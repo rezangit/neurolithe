@@ -29,6 +29,8 @@ mod vector_index;
 mod working;
 
 #[cfg(test)]
+mod category_tests;
+#[cfg(test)]
 mod graph_tests;
 #[cfg(test)]
 mod index_tests;

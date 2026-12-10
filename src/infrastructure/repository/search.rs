@@ -242,11 +242,43 @@ pub(super) fn fused_hits_sql_for(target: Target, legs: Legs) -> String {
         "graph_leg AS (SELECT NULL AS node_id, NULL AS gscore, NULL AS leg_rank WHERE 0)"
             .to_string()
     };
+    let category_leg = if legs.category {
+        let cut = if legs.cutoff {
+            format!(" AND {} <= :max_d", distance_sql(target, "h.node_id"))
+        } else {
+            String::new()
+        };
+        format!(
+            "category_subjects AS (
+                SELECT CAST(value AS INTEGER) AS sid FROM json_each(:cat_subjects)
+            ),
+            category_hits AS MATERIALIZED (
+                SELECT DISTINCT e.source_id AS node_id
+                FROM category_subjects s JOIN edges e ON e.target_id = s.sid
+                WHERE (:ccl IS NULL OR e.ccl IN (SELECT value FROM json_each(:ccl)))
+            ),
+            category_leg AS (
+                SELECT h.node_id,
+                       ROW_NUMBER() OVER (
+                           ORDER BY (SELECT vec_distance_l2(v.embedding, :cat_embedding)
+                                     FROM {vec} v WHERE v.node_id = h.node_id) NULLS LAST,
+                                    h.node_id
+                       ) AS leg_rank
+                FROM category_hits h CROSS JOIN {rows} rn ON rn.id = h.node_id
+                WHERE {visible}{cut}
+                ORDER BY leg_rank LIMIT :leg_k
+            )",
+            vec = target.vec_table(),
+        )
+    } else {
+        "category_leg AS (SELECT NULL AS node_id, NULL AS leg_rank WHERE 0)".to_string()
+    };
     format!(
         "
             WITH {vector_leg},
             {keyword_leg},
             {graph_leg},
+            {category_leg},
             fused AS (
                 SELECT node_id, SUM(score) AS fused_score,
                        MIN(vector_rank) AS vector_rank, MIN(keyword_rank) AS keyword_rank,
@@ -263,6 +295,10 @@ pub(super) fn fused_hits_sql_for(target: Target, legs: Legs) -> String {
                     SELECT node_id, :w_graph * MIN(gscore, 1.0) / (:rrf_k + leg_rank) AS score,
                            NULL AS vector_rank, NULL AS keyword_rank, NULL AS distance
                     FROM graph_leg
+                    UNION ALL
+                    SELECT node_id, :w_cat / (:rrf_k + leg_rank) AS score,
+                           NULL AS vector_rank, NULL AS keyword_rank, NULL AS distance
+                    FROM category_leg
                 )
                 GROUP BY node_id
                 ORDER BY fused_score DESC, vector_rank NULLS LAST, keyword_rank NULLS LAST, node_id
@@ -286,6 +322,9 @@ pub(super) struct Legs {
     pub(super) distance: bool,
     /// Run the graph leg over `:graph_seeds` (see [`super::graph_leg`]).
     pub(super) graph: bool,
+    /// Run the category leg over `:cat_subjects` and `:cat_embedding` (see
+    /// `domain::category`).
+    pub(super) category: bool,
 }
 
 impl Legs {
@@ -316,6 +355,10 @@ struct FusedParams {
     /// `[[node id, weight], …]` as JSON, when the graph leg runs.
     graph_seeds: String,
     w_graph: f64,
+    /// `[node id, …]` as JSON, when the category leg runs.
+    cat_subjects: String,
+    cat_embedding: Vec<u8>,
+    w_cat: f64,
 }
 
 impl FusedParams {
@@ -340,6 +383,7 @@ impl FusedParams {
                 cutoff: opts.max_distance.is_some(),
                 distance: opts.reports_distance(ranking),
                 graph: false,
+                category: false,
             },
             embedding: as_blob(query_embedding).to_vec(),
             fts,
@@ -356,6 +400,9 @@ impl FusedParams {
             max_d: opts.max_distance,
             graph_seeds: String::from("[]"),
             w_graph: 0.0,
+            cat_subjects: String::from("[]"),
+            cat_embedding: Vec::new(),
+            w_cat: 0.0,
         }
     }
 
@@ -374,6 +421,19 @@ impl FusedParams {
                 .collect::<Vec<_>>(),
         )
         .unwrap_or_else(|_| "[]".into());
+    }
+
+    /// Run the category leg over `subjects`' facts, ranked by closeness to
+    /// `embedding`, at weight `w` (nothing to do without subjects or
+    /// weight).
+    fn with_category(&mut self, subjects: &[i64], embedding: &[f32], w: f64) {
+        if subjects.is_empty() || w <= 0.0 || embedding.is_empty() {
+            return;
+        }
+        self.legs.category = true;
+        self.w_cat = w;
+        self.cat_embedding = as_blob(embedding).to_vec();
+        self.cat_subjects = serde_json::to_string(subjects).unwrap_or_else(|_| "[]".into());
     }
 
     /// Whether there is anything to rank (at least one leg runs).
@@ -410,6 +470,11 @@ impl FusedParams {
         out.push((":w_graph", &self.w_graph));
         if self.legs.graph {
             out.push((":graph_seeds", &self.graph_seeds));
+        }
+        out.push((":w_cat", &self.w_cat));
+        if self.legs.category {
+            out.push((":cat_subjects", &self.cat_subjects));
+            out.push((":cat_embedding", &self.cat_embedding));
         }
         out
     }
@@ -582,6 +647,13 @@ pub(super) fn query_with_graph(
         };
         let seeds = super::graph_leg::graph_seeds(conn, tenant_id, query_text, &hits)?;
         p.with_graph(&seeds, w_graph);
+    }
+    let w_cat = opts.category_weight.unwrap_or(ranking.category_weight);
+    if let Some(probe) = &opts.category
+        && w_cat > 0.0
+    {
+        let subjects = super::graph_leg::category_subjects(conn, tenant_id, query_text)?;
+        p.with_category(&subjects, &probe.embedding, w_cat);
     }
     // Read a wider pool when selection is on (a turn cap), then pick
     // `limit` from it.
