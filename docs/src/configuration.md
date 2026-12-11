@@ -282,6 +282,21 @@ embedding model, so calibrate it on your own data (call `query_memory` with a
 `max_distance` and look at the `distance` each hit reports) before setting it
 here. When it is set, every hit reports its `distance`.
 
+## Hydration
+
+The [`hydrate`](./mcp/hydrate.md) tool loads a long-term branch's documents
+back into short-term memory. One optional key:
+
+```toml
+[hydration]
+on_recall = false  # recall_ltm also loads the documents it returns into short-term memory
+```
+
+Without it, short-term memory only holds documents while they are new: a
+document fact unused for a few weeks fades (`[decay]`) and `query_memory`
+no longer finds it. With `on_recall` on, recalling a document brings it
+back for the follow-up questions. Hydration never calls a model.
+
 ## Learning from dialogue
 
 ```toml

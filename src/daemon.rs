@@ -246,6 +246,12 @@ impl SqliteWorkspaceHost {
                 &repos.thresholds,
             ),
             reports: crate::application::reports::ReportService::new(repos.ltm.clone()),
+            hydration: crate::application::hydration::HydrationService::new(
+                repos.stm.clone(),
+                repos.ltm.clone(),
+                crate::domain::models::WORKSPACE_TENANT,
+            ),
+            hydrate_on_recall: self.config.hydration.on_recall,
         }
     }
 }

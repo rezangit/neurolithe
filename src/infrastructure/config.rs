@@ -43,6 +43,8 @@ pub struct AppConfig {
     pub decay: DecayConfig,
     #[serde(default)]
     pub retrieval: RetrievalConfig,
+    #[serde(default)]
+    pub hydration: HydrationConfig,
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -484,6 +486,16 @@ impl Default for BusQueryConfig {
     fn default() -> Self {
         Self { enabled: true }
     }
+}
+
+/// `[hydration]`: bringing long-term documents back into short-term memory.
+#[derive(Debug, Deserialize, Clone, Default)]
+#[serde(default)]
+pub struct HydrationConfig {
+    /// `recall_ltm` also hydrates the documents it returns, so follow-up
+    /// `query_memory` calls find them (default false). A store write per
+    /// call; no model call.
+    pub on_recall: bool,
 }
 
 /// Per-layer STM decay half-lives (STM-WORKING-MEMORY slice 2). The `working`

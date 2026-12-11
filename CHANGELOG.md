@@ -3,6 +3,47 @@
 All notable changes to NeuroLithe are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.14.0] — 2026-12-10
+
+Closes ROADMAP item 6 (STM ↔ LTM hydration). Search is unchanged; no ingest
+change, no migration, no re-ingest, no new model calls.
+
+### Added
+
+- **`hydrate` MCP tool.** Loads a long-term branch (`branch`, a concept path
+  such as `home/repairs`, or `node_id`) into short-term memory, so
+  `query_memory` finds its documents while the topic is in use. Its newest
+  `limit` documents (default 25, at most 200; all depths) are loaded:
+  - a document fact that had faded to archived is made active again, its
+    vector copied back from the document's long-term leaf (archiving drops
+    it);
+  - an active one is reinforced, as a read does;
+  - a document with no fact (one filed by `remember_document`, which writes
+    the long-term store only) gets one made from its summary.
+
+  Returns `{branch, node_id, documents, refreshed, revived, created,
+  skipped}`. Hydrated facts decay as usual, so short-term memory stays
+  small.
+- **`[hydration] on_recall`** (default false): `recall_ltm` also hydrates
+  the documents it returns.
+- The `initialize` instructions mention `hydrate`.
+
+### Measured
+
+On a copy of a live workspace whose 192 document facts had all faded to
+archived (192 documents, 82 under one branch): hydrating that branch with
+the default limit revived 25 facts in 15 ms (debug build); the whole tree
+(`root`, limit 200) brought all 192 back, each with its vector, in 40 ms.
+Nothing in the search path changed, so the regression baseline is
+unaffected by construction.
+
+### Cost
+
+- No model or embedding call: the vectors come from the long-term store.
+- One short write transaction per document hydrated. With `on_recall` on,
+  `recall_ltm` writes for its document hits; off (the default), it stays
+  read-only.
+
 ## [0.13.0] — 2026-12-10
 
 Closes ROADMAP item 7 (category-word questions). Search stays free of chat

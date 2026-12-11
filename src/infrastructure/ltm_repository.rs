@@ -983,6 +983,25 @@ impl LtmRepository for SqliteLtmRepository {
         self.leaf_distances_sql(leaf_ids, embedding)
     }
 
+    fn leaf_embeddings(
+        &self,
+        leaf_ids: &[i64],
+    ) -> Result<std::collections::HashMap<i64, Vec<f32>>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT embedding FROM vec_leaves WHERE node_id = ?1")?;
+        let mut out = std::collections::HashMap::new();
+        for id in leaf_ids {
+            if let Some(blob) = stmt
+                .query_row(params![id], |r| r.get::<_, Vec<u8>>(0))
+                .optional()?
+            {
+                out.insert(*id, from_blob(&blob)?);
+            }
+        }
+        Ok(out)
+    }
+
     fn ltm_stats(&self) -> Result<crate::domain::ltm::LtmStats> {
         let count =
             |sql: &str| -> rusqlite::Result<i64> { self.conn.query_row(sql, [], |r| r.get(0)) };

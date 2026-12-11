@@ -75,11 +75,22 @@ Ranking is by hybrid vector+keyword score (direct matches first). A further
 refinement: boost matches that hit a document's **title / first heading**, so the
 canonical document outranks incidental mentions of the same terms.
 
-## 6. STM ↔ LTM hydration
+## 6. STM ↔ LTM hydration — ✅ done (0.14.0)
 
 When an agent focuses a branch, optionally pre-load that branch's summaries into
 STM so fast recall covers the current topic (`hydrate(branch)`), with
 a smart policy for what to pull and when.
+
+Done: the `hydrate` MCP tool loads a branch's newest documents (all depths,
+`limit`, default 25) into STM. A faded document fact is revived with its
+vector copied back from the LTM leaf, an active one is reinforced, and a
+document with no fact (filed by `remember_document`) gets one from its
+summary. No model calls. `[hydration] on_recall` (default off) makes
+`recall_ltm` hydrate the documents it returns. Hydrated facts decay as usual.
+
+Open: concept summaries themselves are not loaded (only documents); the bus
+query door (`memory.query`) has no hydrate operation; "newest" is filing
+order, not use.
 
 ## 7. Category-word questions — ✅ done (0.13.0)
 

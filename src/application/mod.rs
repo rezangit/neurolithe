@@ -4,6 +4,7 @@ pub mod documents;
 pub mod enrich;
 pub mod eval;
 pub mod growth_eval;
+pub mod hydration;
 pub mod ingestion;
 pub mod introspection;
 pub mod ltm_placement;

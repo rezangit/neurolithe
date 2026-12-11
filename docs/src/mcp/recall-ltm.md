@@ -38,6 +38,11 @@ document's opening when no query word occurs in it.
 
 ## Behavior
 
+- With `[hydration] on_recall = true` (off by default), the documents a
+  recall returns are also loaded into short-term memory, as
+  [`hydrate`](./hydrate.md) would, so follow-up `query_memory` calls find
+  them. That is a store write per call; no model call.
+
 - Two searches are fused into one ranking by reciprocal rank fusion, with the
   same `[retrieval]` settings as `query_memory` (`rrf_k`, `vector_weight`,
   `keyword_weight`, `leg_k_factor`, `fts_stopwords`):
