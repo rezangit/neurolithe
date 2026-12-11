@@ -229,25 +229,38 @@ pub fn rrf_fuse<K: Eq + Hash + Clone>(
     keyword: &[K],
     ranking: &Ranking,
 ) -> Vec<(K, f64)> {
+    rrf_fuse_with_titles(vector, keyword, &[], ranking)
+}
+
+/// [`rrf_fuse`] with a third list, the title leg (see `domain::title`), at
+/// `ranking.title_weight`. It adds candidates and score like the other two;
+/// ties after the vector and keyword ranks keep the better title rank.
+pub fn rrf_fuse_with_titles<K: Eq + Hash + Clone>(
+    vector: &[K],
+    keyword: &[K],
+    title: &[K],
+    ranking: &Ranking,
+) -> Vec<(K, f64)> {
     #[derive(Default)]
     struct Entry {
         score: f64,
         vector_rank: Option<usize>,
         keyword_rank: Option<usize>,
+        title_rank: Option<usize>,
     }
     let mut entries: HashMap<K, Entry> = HashMap::new();
     let mut order: Vec<K> = Vec::new();
-    let mut add = |list: &[K], weight: f64, is_vector: bool| {
+    let mut add = |list: &[K], weight: f64, leg: u8| {
         for (i, key) in list.iter().enumerate() {
             let rank = i + 1;
             let entry = entries.entry(key.clone()).or_insert_with(|| {
                 order.push(key.clone());
                 Entry::default()
             });
-            let slot = if is_vector {
-                &mut entry.vector_rank
-            } else {
-                &mut entry.keyword_rank
+            let slot = match leg {
+                0 => &mut entry.vector_rank,
+                1 => &mut entry.keyword_rank,
+                _ => &mut entry.title_rank,
             };
             if slot.is_none() {
                 *slot = Some(rank);
@@ -255,8 +268,9 @@ pub fn rrf_fuse<K: Eq + Hash + Clone>(
             }
         }
     };
-    add(vector, ranking.vector_weight, true);
-    add(keyword, ranking.keyword_weight, false);
+    add(vector, ranking.vector_weight, 0);
+    add(keyword, ranking.keyword_weight, 1);
+    add(title, ranking.title_weight, 2);
 
     let mut fused: Vec<(K, Entry)> = order
         .into_iter()
@@ -270,6 +284,7 @@ pub fn rrf_fuse<K: Eq + Hash + Clone>(
             .total_cmp(&a.score)
             .then_with(|| rank_key(a.vector_rank).cmp(&rank_key(b.vector_rank)))
             .then_with(|| rank_key(a.keyword_rank).cmp(&rank_key(b.keyword_rank)))
+            .then_with(|| rank_key(a.title_rank).cmp(&rank_key(b.title_rank)))
     });
     fused.into_iter().map(|(k, e)| (k, e.score)).collect()
 }
@@ -367,6 +382,27 @@ mod tests {
             "a has no score but stays a candidate"
         );
         assert_eq!(fused[2].1, 0.0);
+    }
+
+    #[test]
+    fn the_title_leg_adds_its_weight_and_breaks_ties() {
+        let r = Ranking::default();
+        // "b" is second in both legs, but the only title match: it wins.
+        let fused = rrf_fuse_with_titles(&["a", "b"], &["a", "b"], &["b"], &r);
+        assert_eq!(fused[0].0, "b");
+        let expected = r.vector_weight / (r.rrf_k + 2.0)
+            + r.keyword_weight / (r.rrf_k + 2.0)
+            + r.title_weight / (r.rrf_k + 1.0);
+        assert!((fused[0].1 - expected).abs() < 1e-12);
+        // At weight 0 the title list changes nothing.
+        let off = Ranking {
+            title_weight: 0.0,
+            ..Ranking::default()
+        };
+        assert_eq!(
+            rrf_fuse_with_titles(&["a", "b"], &["a", "b"], &["b"], &off),
+            rrf_fuse(&["a", "b"], &["a", "b"], &off)
+        );
     }
 
     #[test]

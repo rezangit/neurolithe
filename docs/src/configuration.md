@@ -197,6 +197,7 @@ passage_chars = 600    # length of a document hit's matching passage (50–8000)
 graph_weight = 0.5     # weight of the graph list (>= 0; 0 = off)
 graph_seed_hits = 0    # also follow the entities of this many top hits, at half weight (0–20)
 category_weight = 1.0  # weight of the category list, for "what hobbies does Ana have?" questions (>= 0; 0 = off)
+title_weight = 1.0     # weight of the title list: documents whose title carries the query's words (>= 0; 0 = off)
 turn_cap = 1           # at most this many facts from one dialogue turn among the results (0 = no cap)
 pool_factor = 3        # candidates read to apply turn_cap, as a multiple of k (1–10)
 ```
@@ -212,6 +213,15 @@ On the labelled set this put every evidence turn of 2–4 more of 53
 questions in the top 10, at no cost to single-turn questions; set it to 0
 for the 0.8 ranking. Facts stored without a source turn (`store_memory`,
 documents) are never capped.
+
+The title list (`title_weight`) holds the documents whose title carries the
+query's words: in `recall_ltm` a document leaf's name, in `query_memory` the
+first line of a document fact (its summary's heading). More of the query's
+words rank higher, then the shorter title. A document that is *about*
+"rental application" then outranks one that mentions it in passing. Words
+are compared without case, stop-words or common endings ("Invoices" matches
+"invoice"). Dialogue facts have no title, so conversation recall is
+unchanged; set it to 0 for the 0.14 ranking.
 
 The graph list holds facts linked to the people, places, organizations,
 events, activities, topics, things and time periods the query names. Facts

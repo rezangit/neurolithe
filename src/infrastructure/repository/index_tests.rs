@@ -33,8 +33,8 @@ fn plan(conn: &Connection, sql: &str) -> String {
 }
 
 /// Every combination of legs a search can run (vector-only, keyword-only,
-/// both), each with and without the graph and category legs, the distance cutoff and
-/// report.
+/// both), each with and without the graph, category and title legs, the
+/// distance cutoff and report.
 fn all_leg_sets() -> Vec<Legs> {
     let mut sets = Vec::new();
     for (vector, keyword) in [(true, false), (false, true), (true, true)] {
@@ -47,6 +47,7 @@ fn all_leg_sets() -> Vec<Legs> {
                     distance,
                     graph,
                     category: graph,
+                    title: graph,
                 });
             }
         }
@@ -155,7 +156,8 @@ fn fused_ranking_reads_nodes_by_key() {
         let legs_run = usize::from(legs.vector)
             + usize::from(legs.keyword)
             + usize::from(legs.graph)
-            + usize::from(legs.category);
+            + usize::from(legs.category)
+            + usize::from(legs.title);
         assert_eq!(node_reads.len(), legs_run, "{legs:?}\n{p}");
         assert!(
             node_reads

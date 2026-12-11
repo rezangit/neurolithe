@@ -69,11 +69,22 @@ Since 0.7, document facts link to their tags (as topics) and to their date
 (as a period), so documents sharing a tag are one hop apart. Still open:
 links to the people, places and things a document is about.
 
-## 5. Title/heading-boosted ranking
+## 5. Title/heading-boosted ranking — ✅ done (0.15.0)
 
 Ranking is by hybrid vector+keyword score (direct matches first). A further
 refinement: boost matches that hit a document's **title / first heading**, so the
 canonical document outranks incidental mentions of the same terms.
+
+Done: a title list joins the fusion in `query_memory` and `recall_ltm`
+(`[retrieval] title_weight`, default 1.0): documents whose title (a leaf's
+name; a document fact's first line) carries the query's words, more of them
+first, then the shorter title. No model calls, no migration. Dialogue facts
+have no title, so conversation recall is unchanged.
+
+Open: the title is the distilled summary's heading, so a generic heading
+("Receipt summary:") gives no lift; only the leaves and facts the vector and
+keyword lists already found are considered (in `query_memory`, keyword
+matches only).
 
 ## 6. STM ↔ LTM hydration — ✅ done (0.14.0)
 

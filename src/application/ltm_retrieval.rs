@@ -6,7 +6,7 @@
 //! can fetch originals from their source.
 
 use crate::domain::ltm::{LtmRepository, Provenance, TreeNode, TreeNodeKind};
-use crate::domain::ranking::{fts_match_query, leg_depth, rrf_fuse};
+use crate::domain::ranking::{fts_match_query, leg_depth, rrf_fuse_with_titles};
 use crate::domain::tuning::Ranking;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -260,10 +260,16 @@ impl LtmRetrieval {
             .into_iter()
             .map(|(n, d)| (n.id.expect("stored node has id"), (n, d)))
             .collect();
-        let fused: Vec<(i64, f64)> = rrf_fuse(&vector_ids, &keyword, &self.ranking)
-            .into_iter()
-            .take(k)
-            .collect();
+        let titles = if self.ranking.title_weight > 0.0 {
+            self.title_leg(query, &vector_ids, &keyword, &nodes)?
+        } else {
+            Vec::new()
+        };
+        let fused: Vec<(i64, f64)> =
+            rrf_fuse_with_titles(&vector_ids, &keyword, &titles, &self.ranking)
+                .into_iter()
+                .take(k)
+                .collect();
 
         // Keyword-only hits: their node and true vector distance.
         let missing: Vec<i64> = fused
@@ -293,6 +299,33 @@ impl LtmRetrieval {
             hits.push(hit);
         }
         Ok(hits)
+    }
+
+    /// The title leg of a recall (see [`crate::domain::title`]): the
+    /// document leaves among both legs' candidates whose name carries the
+    /// query's words, best first. Concepts are not in it.
+    fn title_leg(
+        &self,
+        query: &str,
+        vector_ids: &[i64],
+        keyword: &[i64],
+        nodes: &HashMap<i64, (TreeNode, f64)>,
+    ) -> Result<Vec<i64>> {
+        let mut seen = std::collections::HashSet::new();
+        let mut candidates = Vec::new();
+        for &id in vector_ids.iter().chain(keyword) {
+            if !seen.insert(id) {
+                continue;
+            }
+            let node = match nodes.get(&id) {
+                Some((n, _)) => Some(n.clone()),
+                None => self.repo.get_node(id)?,
+            };
+            if let Some(n) = node.filter(|n| n.kind == TreeNodeKind::Leaf) {
+                candidates.push((id, n.name));
+            }
+        }
+        Ok(crate::domain::title::title_leg(&candidates, query))
     }
 
     fn assemble_hit(&self, entry: TreeNode, distance: f64, query: &str) -> Result<RecallResult> {
@@ -803,6 +836,62 @@ mod tests {
         let ids: Vec<i64> = hits.iter().map(|h| h.entry.id).collect();
         assert_eq!(ids, [deep], "only the keyword match");
         assert!((hits[0].distance - std::f64::consts::SQRT_2).abs() < 1e-5);
+    }
+
+    /// Item 5: a document whose name carries the query's words outranks a
+    /// nearer one that only mentions them (more often) in its text; at
+    /// `title_weight` 0 the nearer one stays first.
+    #[test]
+    fn test_recall_puts_the_titled_document_first() {
+        let first = |title_weight: f64| {
+            let conn = init_db(None as Option<&String>).unwrap();
+            init_ltm_schema(&conn, DIM).unwrap();
+            let repo = Arc::new(SqliteLtmRepository::new(conn));
+            let inbox = repo
+                .create_node(&TreeNode::new("inbox", "", TreeNodeKind::Inbox), None)
+                .unwrap();
+            for (name, emb, body) in [
+                (
+                    "Neighbourhood Newsletter — Spring",
+                    [1.0, 0.0, 0.0, 0.0],
+                    "The bakery invoice dispute and the bakery invoice deadline.",
+                ),
+                (
+                    "Invoice — Sunrise Bakery",
+                    [0.8, 0.6, 0.0, 0.0],
+                    "Sunrise Bakery invoice: two loaves, one cake. Total 18.50.",
+                ),
+            ] {
+                repo.create_leaf_node(
+                    &TreeNode::new(name, "a short summary", TreeNodeKind::Leaf),
+                    &emb,
+                    name,
+                    &Provenance {
+                        source: "test".into(),
+                        ingested_at: None,
+                        confidence: 1.0,
+                    },
+                    inbox,
+                    Some(&crate::domain::ltm::DocumentBody {
+                        title: String::new(),
+                        text: body.into(),
+                    }),
+                )
+                .unwrap();
+            }
+            let ret = LtmRetrieval::new(repo as Arc<dyn LtmRepository>).with_ranking(
+                crate::domain::tuning::Ranking {
+                    title_weight,
+                    ..Default::default()
+                },
+            );
+            let hits = ret
+                .recall("bakery invoice", &[1.0, 0.0, 0.0, 0.0], 2)
+                .unwrap();
+            hits[0].entry.name.clone()
+        };
+        assert_eq!(first(1.0), "Invoice — Sunrise Bakery");
+        assert_eq!(first(0.0), "Neighbourhood Newsletter — Spring");
     }
 
     /// A keyword weight of 0 switches the keyword leg off (pure vector).
