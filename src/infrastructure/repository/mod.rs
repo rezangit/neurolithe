@@ -25,6 +25,7 @@ mod inspect;
 mod lifecycle;
 mod registry;
 mod search;
+mod subjects;
 mod vector_index;
 mod working;
 
@@ -40,6 +41,8 @@ mod ranking_tests;
 mod recall_tests;
 #[cfg(test)]
 mod regression_tests;
+#[cfg(test)]
+mod subjects_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -225,6 +228,19 @@ impl MemoryRepository for SqliteMemoryRepository {
 
     fn facts_without_questions(&self, tenant_id: &TenantId) -> Result<Vec<MemoryNode>> {
         enrich::facts_without_questions(&self.conn, tenant_id)
+    }
+
+    fn documents_without_subjects(&self, tenant_id: &TenantId) -> Result<Vec<MemoryNode>> {
+        subjects::documents_without_subjects(&self.conn, tenant_id)
+    }
+
+    fn set_document_subjects(
+        &self,
+        tenant_id: &TenantId,
+        fact_id: i64,
+        subjects: &[crate::domain::subjects::Subject],
+    ) -> Result<()> {
+        subjects::set_document_subjects(&self.conn, tenant_id, fact_id, subjects)
     }
 
     fn set_search_key(

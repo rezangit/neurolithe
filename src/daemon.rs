@@ -578,14 +578,17 @@ mod full {
             )
             .with_learning(config.learning()),
         );
-        let ingestion = Arc::new(IngestionService::new(
-            stm_repo.clone(),
-            ltm_repo.clone(),
-            models.clone(),
-            dim,
-            FEEDER_TENANT,
-            &repos.thresholds,
-        ));
+        let ingestion = Arc::new(
+            IngestionService::new(
+                stm_repo.clone(),
+                ltm_repo.clone(),
+                models.clone(),
+                dim,
+                FEEDER_TENANT,
+                &repos.thresholds,
+            )
+            .with_subjects(config.feeder.subjects),
+        );
 
         // Inbox gardener: re-home inbox documents that now match a concept using
         // stored embeddings — no replay, no LLM. Runs once at startup; idempotent.

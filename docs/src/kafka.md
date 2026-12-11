@@ -54,6 +54,25 @@ best-matching concept (or the inbox), and also stored as a decaying STM fact.
 - An event without `text` is skipped with a warning.
 - An event without `data_id` is dead-lettered.
 
+## Document subjects
+
+Each new or changed document's STM fact is linked into the fact graph: to its
+tags (as topics), its date (as a period), and, since 0.16, to the people,
+organizations, places and things it is about. A chat model names those from the
+document's title and summary: one extra call per document, never on search.
+Documents about the same merchant, person or address then share a node, so a
+query naming it reaches them all through the graph leg, and each one lists the
+others' subjects as its `connections`.
+
+- `[feeder] subjects = false` turns the call off. Without a chat model it never
+  runs.
+- A failed call doesn't fail the ingest; the document is just left unlinked.
+- `neurolithe link-subjects [--limit N]` links documents stored before 0.16,
+  and any whose call failed. It makes one model call per document, can run
+  while the daemon is up, and a rerun picks up what's left. The names linked
+  are kept in the fact's payload as `subjects` (an empty list when the model
+  named none), which is how a document is marked done.
+
 ## Redelivery and offsets
 
 The documents consumer delivers at least once, and ingest is idempotent, so a

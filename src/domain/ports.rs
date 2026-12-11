@@ -138,6 +138,20 @@ pub trait MemoryRepository {
     /// subjects and document facts are left out.
     fn facts_without_questions(&self, tenant_id: &TenantId) -> Result<Vec<MemoryNode>>;
 
+    /// Document facts (any status) not yet linked to their subjects: no
+    /// `subjects` key in the payload (see `domain::subjects::SUBJECTS_KEY`).
+    fn documents_without_subjects(&self, tenant_id: &TenantId) -> Result<Vec<MemoryNode>>;
+
+    /// Link a document fact to its subjects (relation `about`) and record
+    /// their names in its payload, as one change. Its text, vector,
+    /// support and relevance are left alone.
+    fn set_document_subjects(
+        &self,
+        tenant_id: &TenantId,
+        fact_id: i64,
+        subjects: &[crate::domain::subjects::Subject],
+    ) -> Result<()>;
+
     /// Replace a node's payload and vector together, leaving its support and
     /// relevance as they are (adding search keys is not a use of the fact).
     fn set_search_key(
@@ -548,6 +562,18 @@ pub trait ChatModel: Send + Sync {
     async fn fact_questions(&self, input: &str) -> Result<Vec<Vec<String>>> {
         let _ = input;
         anyhow::bail!("this chat model cannot write fact questions")
+    }
+
+    /// The people, organizations, places and things a document is about,
+    /// from `input` (see `domain::subjects::subjects_input`). Used when a
+    /// document is ingested and by `neurolithe link-subjects`, never on
+    /// search.
+    async fn document_subjects(
+        &self,
+        input: &str,
+    ) -> Result<Vec<crate::domain::subjects::SubjectDraft>> {
+        let _ = input;
+        anyhow::bail!("this chat model cannot name document subjects")
     }
 
     /// Name a group of similar documents as a new concept for the long-term

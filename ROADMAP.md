@@ -56,18 +56,21 @@ the original bytes. Close the loop with a fetch surface so an agent can go
   insurance not recovered). Grouping on document embeddings separates
   branches only moderately (AUC 0.78 centred).
 
-## 4. Document-subject graph links (cluster recall) — partly done
+## 4. Document-subject graph links (cluster recall) — ✅ done (0.16.0)
 
-`query_memory` hits come back with empty `connections` because feeder-ingested
-document facts have no `about`/subject edges — those are only built on the
-`push_dialogue` path. Link document facts by subject (e.g. all records about the
-same entity) so **one hit surfaces the whole cluster** via 1-hop expansion. The
-LTM tree is the natural home once docs file under shared concepts; an STM
-subject-graph is the lighter alternative.
+`query_memory` hits came back with empty `connections` because feeder-ingested
+document facts had no `about`/subject edges. Since 0.7, document facts link to
+their tags (as topics) and their date (as a period). Since 0.16 a chat call
+at ingest names the people, organizations, places and things each document is
+about, and the fact links to them (`[feeder] subjects`, default on;
+`neurolithe link-subjects` for older documents). Documents about the same
+subject share a node, and every document hit lists its subjects.
 
-Since 0.7, document facts link to their tags (as topics) and to their date
-(as a period), so documents sharing a tag are one hop apart. Still open:
-links to the people, places and things a document is about.
+- Left open: subjects come from the summary, so a name only in the full text
+  isn't linked. Spelling variants stay separate nodes. The graph leg's
+  half-the-words seeding lets a generic word ("Canada") seed the wrong
+  entity. On name queries, recall was flat on a live copy (85% → 85%): the
+  keyword leg already finds those.
 
 ## 5. Title/heading-boosted ranking — ✅ done (0.15.0)
 

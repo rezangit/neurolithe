@@ -20,6 +20,7 @@ pub mod retrieval;
 pub mod scheduler;
 pub mod session_manager;
 pub mod sleep;
+pub mod subjects;
 pub mod tree_growth;
 pub mod workspace;
 pub mod write_service;
