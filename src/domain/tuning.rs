@@ -73,6 +73,10 @@ pub struct Ranking {
     /// linked to the people and groups it names, ranked by closeness to the
     /// category word. 0 = off.
     pub category_weight: f64,
+    /// Weight of the title leg (see `domain::title`): documents whose title
+    /// carries the query's words, more of them first. Dialogue facts have no
+    /// title, so it only moves documents. 0 = off.
+    pub title_weight: f64,
     /// How a recall picks its k facts from the ranked candidates (see
     /// `domain::selection`).
     pub selection: crate::domain::selection::Selection,
@@ -82,6 +86,8 @@ pub struct Ranking {
 pub const DEFAULT_GRAPH_WEIGHT: f64 = 0.5;
 /// Default category-leg weight.
 pub const DEFAULT_CATEGORY_WEIGHT: f64 = 1.0;
+/// Default title-leg weight.
+pub const DEFAULT_TITLE_WEIGHT: f64 = 1.0;
 /// Largest accepted `graph_seed_hits`.
 pub const MAX_GRAPH_SEED_HITS: usize = 20;
 
@@ -123,6 +129,7 @@ impl Default for Ranking {
             graph_weight: DEFAULT_GRAPH_WEIGHT,
             graph_seed_hits: 0,
             category_weight: DEFAULT_CATEGORY_WEIGHT,
+            title_weight: DEFAULT_TITLE_WEIGHT,
             selection: crate::domain::selection::Selection::default(),
         }
     }
@@ -144,6 +151,7 @@ impl Ranking {
             ("keyword_weight", self.keyword_weight),
             ("graph_weight", self.graph_weight),
             ("category_weight", self.category_weight),
+            ("title_weight", self.title_weight),
         ] {
             if !(w.is_finite() && w >= 0.0) {
                 problems.push(format!("{name} must be a finite number >= 0 (got {w})"));

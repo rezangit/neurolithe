@@ -83,6 +83,11 @@ Example call:
   fourth leg: the facts about what it names, ranked by closeness to the
   category word (`[retrieval] category_weight`, default 1.0, 0 = off; one
   embedding call per new word).
+  A title leg ranks the document facts whose first line (their summary's
+  heading) carries the query's words, more of them first, so the document
+  *about* something outranks one that only mentions it
+  (`[retrieval] title_weight`, default 1.0, 0 = off; no model call).
+  Dialogue facts have no title and are not in this leg.
   Their 1-hop neighbours follow, filling only slots the direct hits left
   free.
 - Entity and period nodes (the people, places, things and months facts are

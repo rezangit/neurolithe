@@ -42,6 +42,8 @@ mod recall_tests;
 mod regression_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod title_tests;
 
 use crate::domain::decay::DecayEngine;
 use crate::domain::models::{

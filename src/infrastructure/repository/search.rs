@@ -273,12 +273,34 @@ pub(super) fn fused_hits_sql_for(target: Target, legs: Legs) -> String {
     } else {
         "category_leg AS (SELECT NULL AS node_id, NULL AS leg_rank WHERE 0)".to_string()
     };
+    let title_leg = if legs.title {
+        let cut = if legs.cutoff {
+            format!(" AND {} <= :max_d", distance_sql(target, "h.node_id"))
+        } else {
+            String::new()
+        };
+        format!(
+            "title_hits AS MATERIALIZED (
+                SELECT CAST(value AS INTEGER) AS node_id, CAST(key AS INTEGER) AS pos
+                FROM json_each(:title_hits)
+            ),
+            title_leg AS (
+                SELECT h.node_id, ROW_NUMBER() OVER (ORDER BY h.pos) AS leg_rank
+                FROM title_hits h CROSS JOIN {rows} rn ON rn.id = h.node_id
+                WHERE {visible}{cut}
+                ORDER BY leg_rank LIMIT :leg_k
+            )"
+        )
+    } else {
+        "title_leg AS (SELECT NULL AS node_id, NULL AS leg_rank WHERE 0)".to_string()
+    };
     format!(
         "
             WITH {vector_leg},
             {keyword_leg},
             {graph_leg},
             {category_leg},
+            {title_leg},
             fused AS (
                 SELECT node_id, SUM(score) AS fused_score,
                        MIN(vector_rank) AS vector_rank, MIN(keyword_rank) AS keyword_rank,
@@ -299,6 +321,10 @@ pub(super) fn fused_hits_sql_for(target: Target, legs: Legs) -> String {
                     SELECT node_id, :w_cat / (:rrf_k + leg_rank) AS score,
                            NULL AS vector_rank, NULL AS keyword_rank, NULL AS distance
                     FROM category_leg
+                    UNION ALL
+                    SELECT node_id, :w_title / (:rrf_k + leg_rank) AS score,
+                           NULL AS vector_rank, NULL AS keyword_rank, NULL AS distance
+                    FROM title_leg
                 )
                 GROUP BY node_id
                 ORDER BY fused_score DESC, vector_rank NULLS LAST, keyword_rank NULLS LAST, node_id
@@ -325,6 +351,8 @@ pub(super) struct Legs {
     /// Run the category leg over `:cat_subjects` and `:cat_embedding` (see
     /// `domain::category`).
     pub(super) category: bool,
+    /// Run the title leg over `:title_hits` (see `domain::title`).
+    pub(super) title: bool,
 }
 
 impl Legs {
@@ -359,6 +387,9 @@ struct FusedParams {
     cat_subjects: String,
     cat_embedding: Vec<u8>,
     w_cat: f64,
+    /// `[node id, …]` best first as JSON, when the title leg runs.
+    title_hits: String,
+    w_title: f64,
 }
 
 impl FusedParams {
@@ -384,6 +415,7 @@ impl FusedParams {
                 distance: opts.reports_distance(ranking),
                 graph: false,
                 category: false,
+                title: false,
             },
             embedding: as_blob(query_embedding).to_vec(),
             fts,
@@ -403,6 +435,8 @@ impl FusedParams {
             cat_subjects: String::from("[]"),
             cat_embedding: Vec::new(),
             w_cat: 0.0,
+            title_hits: String::from("[]"),
+            w_title: 0.0,
         }
     }
 
@@ -434,6 +468,17 @@ impl FusedParams {
         self.w_cat = w;
         self.cat_embedding = as_blob(embedding).to_vec();
         self.cat_subjects = serde_json::to_string(subjects).unwrap_or_else(|_| "[]".into());
+    }
+
+    /// Run the title leg over `hits` (best first) at weight `w` (nothing to
+    /// do without hits or weight).
+    fn with_title(&mut self, hits: &[i64], w: f64) {
+        if hits.is_empty() || w <= 0.0 {
+            return;
+        }
+        self.legs.title = true;
+        self.w_title = w;
+        self.title_hits = serde_json::to_string(hits).unwrap_or_else(|_| "[]".into());
     }
 
     /// Whether there is anything to rank (at least one leg runs).
@@ -475,6 +520,10 @@ impl FusedParams {
         if self.legs.category {
             out.push((":cat_subjects", &self.cat_subjects));
             out.push((":cat_embedding", &self.cat_embedding));
+        }
+        out.push((":w_title", &self.w_title));
+        if self.legs.title {
+            out.push((":title_hits", &self.title_hits));
         }
         out
     }
@@ -655,6 +704,12 @@ pub(super) fn query_with_graph(
         let subjects = super::graph_leg::category_subjects(conn, tenant_id, query_text)?;
         p.with_category(&subjects, &probe.embedding, w_cat);
     }
+    if ranking.title_weight > 0.0
+        && let Some(fts) = p.fts.clone()
+    {
+        let hits = title_hits(conn, tenant_id, &ccl_json, &fts, query_text, p.leg_k)?;
+        p.with_title(&hits, ranking.title_weight);
+    }
     // Read a wider pool when selection is on (a turn cap), then pick
     // `limit` from it.
     let selection = opts.selection.unwrap_or(ranking.selection);
@@ -704,6 +759,51 @@ pub(super) fn query_with_graph(
     }
 
     Ok(results)
+}
+
+/// Most keyword matches the title leg reads titles from.
+const TITLE_CANDIDATES: i64 = 200;
+
+/// The title leg of an STM recall (see [`crate::domain::title`]): of the
+/// active document facts (those with a `dataId`) in `ccl_json`'s layers that
+/// match the keyword query `fts` (best BM25 first, at most
+/// [`TITLE_CANDIDATES`]), those whose first line carries the query's words,
+/// best first, at most `leg_k`. A document fact's first line is its
+/// summary's heading; dialogue facts have no `dataId`, so never take part.
+fn title_hits(
+    conn: &Connection,
+    tenant_id: &TenantId,
+    ccl_json: &str,
+    fts: &str,
+    query_text: &str,
+    leg_k: i64,
+) -> Result<Vec<i64>> {
+    let mut stmt = conn.prepare(
+        "SELECT n.id, f.fact
+         FROM fts_nodes f CROSS JOIN nodes n ON n.id = f.rowid
+         WHERE fts_nodes MATCH ?1
+           AND n.tenant_id = ?2 AND n.status = 'active'
+           AND CASE WHEN json_valid(n.payload)
+                    THEN json_extract(n.payload, '$.dataId') END IS NOT NULL
+           AND n.ccl IN (SELECT value FROM json_each(?3))
+         ORDER BY f.rank, n.id
+         LIMIT ?4",
+    )?;
+    let candidates: Vec<(i64, String)> = stmt
+        .query_map(params![fts, tenant_id.0, ccl_json, TITLE_CANDIDATES], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?))
+        })?
+        .filter_map(|row| match row {
+            Ok((id, Some(fact))) => {
+                crate::domain::title::first_line(&fact).map(|t| Ok((id, t.to_string())))
+            }
+            Ok(_) => None,
+            Err(e) => Some(Err(e)),
+        })
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut hits = crate::domain::title::title_leg(&candidates, query_text);
+    hits.truncate(leg_k.max(0) as usize);
+    Ok(hits)
 }
 
 /// A recall row: id, payload, ccl, updated_at, fused score (NULL for a

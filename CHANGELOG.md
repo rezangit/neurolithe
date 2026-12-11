@@ -3,6 +3,48 @@
 All notable changes to NeuroLithe are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.15.0] — 2026-12-11
+
+Closes ROADMAP item 5 (title/heading-boosted ranking). Search stays free of
+model calls; no ingest change, no migration, no re-ingest.
+
+### Added
+
+- **Title leg of search.** `query_memory` and `recall_ltm` fuse a further
+  ranked list: the documents whose **title** carries the query's words, more
+  of them first, then the shorter title. The title is a document leaf's name
+  in `recall_ltm` and a document fact's first line (its summary's heading)
+  in `query_memory`. Words are compared without case, stop-words or common
+  endings. A document *about* the thing asked for now outranks one that
+  only mentions it. Dialogue facts have no title and are never in the list,
+  so conversation recall is unchanged by construction.
+- **`[retrieval] title_weight`** (default 1.0, >= 0; 0 = off, the 0.14
+  ranking).
+
+### Measured
+
+On a copy of a live workspace (192 documents, all hydrated into STM), 16
+queries naming a document by what it is ("rental application", "Cactus
+Club receipt", "speculation and vacancy tax declaration"):
+
+| | title list off (0.14) | on |
+|---|---|---|
+| `recall_ltm`: wanted document first | 12 / 16 | 16 / 16 |
+| `recall_ltm`: in the top 3 | 15 / 16 | 16 / 16 |
+| `query_memory`: wanted document first | 13 / 16 | 16 / 16 |
+
+No query got worse. The queries were written by looking at the titles, so
+read this as "the boost works", not as a general accuracy figure.
+
+### Cost
+
+- No model or embedding call.
+- `query_memory`: one more FTS read (at most 200 keyword matches, document
+  facts only) when the query has keywords; `recall_ltm`: a primary-key read
+  per keyword-only candidate. Median call time on that copy (debug build,
+  including the query embedding): `query_memory` 209 → 236 ms, `recall_ltm`
+  344 → 300 ms, within network noise.
+
 ## [0.14.0] — 2026-12-10
 
 Closes ROADMAP item 6 (STM ↔ LTM hydration). Search is unchanged; no ingest

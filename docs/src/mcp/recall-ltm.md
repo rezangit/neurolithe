@@ -52,6 +52,10 @@ document's opening when no query word occurs in it.
     characters; the keyword search still finds words anywhere in it.
   - A weight of 0 switches that search off entirely (pure meaning, or pure
     keyword; keyword-only hits still report their vector `distance`).
+  - A third list ranks the **documents whose title** (the leaf's name)
+    carries the query's words, more of them first, so the document about
+    something outranks one that only mentions it. `[retrieval]
+    title_weight` (default 1.0, 0 = off) sets its weight; no model call.
 - No distance cutoff is applied: the best `k` hits are always returned, each
   with its vector `distance` (also for hits found only by their words). An
   unrelated archive still returns its nearest nodes.
