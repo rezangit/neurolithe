@@ -599,6 +599,34 @@ fn parse_concept(json_text: &str) -> Result<crate::domain::growth::ConceptDraft>
     Ok(draft)
 }
 
+/// System prompt of `document_subjects` (see `domain::subjects`).
+const SUBJECTS_SYSTEM: &str = "You index a personal archive of documents (receipts, invoices, \
+letters, forms, statements). Given a document's title and summary, list the specific people, \
+organizations, places and things it is about or that are parties to it, so documents about the \
+same subject can be found together: the people named (full name as written), the merchant, \
+company, bank, clinic, school, landlord or agency, the place (a city, a street address, a \
+venue), and a specific named thing (a vehicle model, a product line, a property). Name each the \
+way it would be written everywhere: a merchant's name without its branch or store number, a \
+person's full name. Never list generic words (receipt, invoice, payment, customer), amounts, \
+dates, account, card, policy or ID numbers, phone numbers or email addresses. At most 10, most \
+central first; none when the document names none. Return ONLY JSON: {\"subjects\": [{\"name\": \
+\"...\", \"type\": \"person|organization|place|thing|event\"}]}";
+
+/// Parse `{"subjects": [{"name", "type"}, ...]}` out of a model reply; an
+/// entry that is not an object with a name is skipped.
+fn parse_subjects(json_text: &str) -> Result<Vec<crate::domain::subjects::SubjectDraft>> {
+    let parsed = first_json_value(json_text)
+        .map_err(|e| anyhow!("model returned invalid JSON for document subjects: {e}"))?;
+    let list = parsed
+        .get("subjects")
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| anyhow!("model reply has no subjects list"))?;
+    Ok(list
+        .iter()
+        .filter_map(|v| serde_json::from_value(v.clone()).ok())
+        .collect())
+}
+
 const CCL_DESCRIPTION_SYSTEM: &str = "You are a helpful assistant. Generate a generic one-line description for the conceptual memory layer requested.";
 
 fn ccl_description_prompt(ccl_name: &str, context: &str) -> String {
@@ -749,6 +777,23 @@ impl ChatModel for OpenAiClient {
             }))
             .await?;
         parse_questions(&content)
+    }
+
+    async fn document_subjects(
+        &self,
+        input: &str,
+    ) -> Result<Vec<crate::domain::subjects::SubjectDraft>> {
+        let content = self
+            .chat(json!({
+                "model": self.model,
+                "messages": [
+                    {"role": "system", "content": SUBJECTS_SYSTEM},
+                    {"role": "user", "content": input}
+                ],
+                "response_format": {"type": "json_object"}
+            }))
+            .await?;
+        parse_subjects(&content)
     }
 
     async fn describe_concept(&self, input: &str) -> Result<crate::domain::growth::ConceptDraft> {
@@ -905,6 +950,26 @@ impl ChatModel for GeminiClient {
             }))
             .await?;
         parse_questions(&content)
+    }
+
+    async fn document_subjects(
+        &self,
+        input: &str,
+    ) -> Result<Vec<crate::domain::subjects::SubjectDraft>> {
+        let content = self
+            .generate(json!({
+                "system_instruction": {
+                    "parts": [{"text": SUBJECTS_SYSTEM}]
+                },
+                "contents": [{
+                    "parts": [{"text": input}]
+                }],
+                "generationConfig": {
+                    "responseMimeType": "application/json"
+                }
+            }))
+            .await?;
+        parse_subjects(&content)
     }
 
     async fn describe_concept(&self, input: &str) -> Result<crate::domain::growth::ConceptDraft> {
@@ -1089,6 +1154,18 @@ impl ChatModel for AnthropicClient {
         let json_text = extract_json_object(&text)
             .ok_or_else(|| anyhow!("Anthropic reply contained no JSON object"))?;
         parse_questions(json_text)
+    }
+
+    async fn document_subjects(
+        &self,
+        input: &str,
+    ) -> Result<Vec<crate::domain::subjects::SubjectDraft>> {
+        let text = self
+            .message(SUBJECTS_SYSTEM, input, SHORT_MAX_TOKENS)
+            .await?;
+        let json_text = extract_json_object(&text)
+            .ok_or_else(|| anyhow!("Anthropic reply contained no JSON object"))?;
+        parse_subjects(json_text)
     }
 
     async fn describe_concept(&self, input: &str) -> Result<crate::domain::growth::ConceptDraft> {
@@ -1286,6 +1363,18 @@ mod tests {
         assert!(parse_facts("no json here").is_err());
         let q = parse_questions("{\"questions\": [[\"a?\"]]}\nNote: ok").unwrap();
         assert_eq!(q, vec![vec!["a?"]]);
+    }
+
+    #[test]
+    fn parse_subjects_skips_bad_entries() {
+        let got = parse_subjects(
+            r#"{"subjects": [{"name": "Sunrise Bakery", "type": "organization"}, 7, {"name": "Lakeside"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].kind.as_deref(), Some("organization"));
+        assert_eq!(got[1].kind, None);
+        assert!(parse_subjects(r#"{"other": []}"#).is_err());
     }
 
     #[test]

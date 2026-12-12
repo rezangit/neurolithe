@@ -3,6 +3,70 @@
 All notable changes to NeuroLithe are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.16.0] — 2026-12-11
+
+Closes ROADMAP item 4 (document-subject graph links). Search stays free of
+model calls; ingest makes one more chat call per new or changed document. No
+migration. Documents stored before need `neurolithe link-subjects` once.
+
+### Added
+
+- **Document subjects.** Each new or changed feeder document's STM fact is
+  linked (relation `about`) to the people, organizations, places and things
+  it is about, named by the chat model from the document's title and
+  summary. Names are cleaned (entity names only, one per entity key, no
+  topics, at most 10) and recorded in the fact's payload as `subjects`.
+  Documents about the same merchant, person, address or vehicle share a
+  node, so the graph leg can reach them all, and every document hit of
+  `query_memory` now lists its subjects as `connections` (before: none). A
+  failed call never fails the ingest; the document is just left unlinked.
+- **`[feeder] subjects`** (default true; no effect without a chat model).
+- **`neurolithe link-subjects [--limit N]`**: link documents stored before
+  0.16, or whose call failed. One model call per document (none for one
+  without text), oldest first. Runs beside a server; a rerun picks up the
+  rest.
+
+### Measured
+
+On a copy of a live workspace (198 document facts): `link-subjects` made 198
+calls in about 4 minutes and 927 links (382 organizations, 292 people, 167
+places, 80 things, 6 events). One call failed on a fact with empty text; such
+facts are now skipped without a call.
+
+71 queries naming a subject that two or more documents share (a merchant, a
+person, an address, a vehicle), with the relevant documents taken as those
+whose **full text** contains the name, `query_memory` top 10:
+
+| | before | after |
+|---|---|---|
+| relevant documents found | 228 / 268 (85%) | 228 / 268 (85%) |
+| subjects with all their documents found | 55 / 71 | 57 / 71 |
+| document hits listing connections | 0 / 710 | 710 / 710 |
+| median latency | 197 ms | 191 ms |
+
+Three queries improved and two got worse. On name queries the keyword leg
+already finds most documents, so recall is flat. What changed is that each
+hit now carries its cluster's subjects. The relevance labels are biased
+toward the keyword leg: a document that names the subject only in its full
+text, not its summary, is never linked.
+
+### Cost
+
+- Ingest: one more chat call per new or changed document (input: title plus
+  summary, at most 6,000 characters; output: a short JSON list). Redeliveries
+  of unchanged content make none. No embedding calls.
+- Search: unchanged. No model calls, same legs.
+
+### Open limits
+
+- Subjects come from the summary, so a name only in the full text isn't linked.
+- Spelling variants stay separate nodes ("Strata Plan EPS 2652" and
+  "EPS2652", transliterated names).
+- The graph leg seeds an entity when half its name's words are in the query,
+  so a generic word can pull in the wrong entity: "BFL Canada" also seeded
+  "Statistics Canada", which pushed both BFL Canada documents out of the top
+  10. This rule also serves dialogue recall, so it's unchanged here.
+
 ## [0.15.0] — 2026-12-11
 
 Closes ROADMAP item 5 (title/heading-boosted ranking). Search stays free of

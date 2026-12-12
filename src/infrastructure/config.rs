@@ -472,6 +472,12 @@ pub struct MetricsConfig {
 #[derive(Debug, Deserialize, Clone)]
 pub struct FeederConfig {
     pub enabled: bool,
+    /// Link each new or changed document to the people, organizations,
+    /// places and things it is about: one chat-model call per document
+    /// (default true; no effect without a chat model). Search never calls
+    /// the model.
+    #[serde(default = "default_true")]
+    pub subjects: bool,
 }
 
 /// Whether the Kafka query → result request/reply loop is active — the bus
@@ -896,6 +902,7 @@ impl AppConfig {
             .set_default("sweep.interval_secs", 300_i64)?
             .set_default("metrics.interval_secs", 60_i64)?
             .set_default("feeder.enabled", true)?
+            .set_default("feeder.subjects", true)?
             .set_default("bus_query.enabled", true)?
             // Per-layer decay: durable facts 7-day, working notes 30-minute.
             .set_default("decay.default_half_life_days", 7.0)?
@@ -978,6 +985,7 @@ mod tests {
         assert_eq!(cfg.metrics.interval_secs, 60);
         assert_eq!(cfg.llm.request_timeout_secs, 120);
         assert!(cfg.feeder.enabled);
+        assert!(cfg.feeder.subjects, "document subjects on by default");
         assert!(cfg.bus_query.enabled);
         // Per-layer decay defaults.
         assert_eq!(cfg.decay.default_half_life_days, 7.0);

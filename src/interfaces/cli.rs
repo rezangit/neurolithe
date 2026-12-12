@@ -85,6 +85,15 @@ pub enum Command {
     /// 0.6). One model call per stored dialogue turn, or per 20 facts without
     /// one. Can run while the server is up; rerun to retry failures.
     Enrich,
+    /// Link the selected workspace's documents to the people,
+    /// organizations, places and things they are about (documents stored
+    /// before 0.16, or whose call failed at ingest). One model call per
+    /// document. Can run while the server is up; rerun to retry failures.
+    LinkSubjects {
+        /// Link at most this many documents (oldest first)
+        #[arg(long)]
+        limit: Option<usize>,
+    },
     /// Measure retrieval on a labelled set (e.g. eval/retrieval.json): ingest
     /// it into a fresh in-memory store and report how many labelled evidence
     /// turns each search variant returns in its top k. Touches no workspace.
@@ -368,6 +377,15 @@ pub fn main_entry() -> Result<i32> {
         Some(Command::Enrich) => {
             let config = load_config(&opts)?;
             run_local(enrich_command(&config, &mut std::io::stdout()))?;
+            Ok(0)
+        }
+        Some(Command::LinkSubjects { limit }) => {
+            let config = load_config(&opts)?;
+            run_local(link_subjects_command(
+                &config,
+                limit,
+                &mut std::io::stdout(),
+            ))?;
             Ok(0)
         }
         Some(Command::Eval {
@@ -1149,6 +1167,55 @@ pub async fn enrich_command(config: &AppConfig, out: &mut dyn Write) -> Result<(
         writeln!(
             out,
             "Run `neurolithe enrich` again to retry the facts skipped."
+        )?;
+    }
+    Ok(())
+}
+
+/// `neurolithe link-subjects`: link the selected workspace's documents to
+/// their subjects (see `application::subjects`). Opens the workspace like a
+/// server does (shared lease), so it can run beside one.
+pub async fn link_subjects_command(
+    config: &AppConfig,
+    limit: Option<usize>,
+    out: &mut dyn Write,
+) -> Result<()> {
+    let models = crate::daemon::build_models(config);
+    let Some(chat) = models.chat.clone() else {
+        bail!(
+            "link-subjects needs a chat model to name the subjects: configure [llm] provider \
+             and its API key"
+        );
+    };
+    let identity = crate::daemon::resolve_identity(models.embedder.as_ref()).await?;
+    let dir = existing_workspace(config, &config.workspace)?;
+    let (stores, notes) = crate::infrastructure::database::open_workspace_stores(&dir, &identity)?;
+    for note in &notes {
+        writeln!(out, "{note}")?;
+    }
+    let repo = crate::infrastructure::repository::SqliteMemoryRepository::new(stores.stm);
+    let report = crate::application::subjects::link_subjects(
+        &repo,
+        chat.as_ref(),
+        &crate::domain::models::TenantId(crate::domain::models::WORKSPACE_TENANT.to_string()),
+        limit,
+    )
+    .await?;
+    drop(stores.lease);
+    writeln!(
+        out,
+        "Linked workspace {:?}: {} of {} document(s), {} subject link(s) ({} model call(s), {} failed)",
+        config.workspace,
+        report.linked,
+        report.documents,
+        report.links,
+        report.model_calls,
+        report.failed_calls
+    )?;
+    if report.linked + report.failed_calls < report.documents || report.failed_calls > 0 {
+        writeln!(
+            out,
+            "Run `neurolithe link-subjects` again to link the rest."
         )?;
     }
     Ok(())

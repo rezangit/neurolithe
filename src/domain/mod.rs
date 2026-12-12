@@ -12,6 +12,7 @@ pub mod ports;
 pub mod ranking;
 pub mod reports;
 pub mod selection;
+pub mod subjects;
 pub mod thresholds;
 pub mod title;
 pub mod tuning;

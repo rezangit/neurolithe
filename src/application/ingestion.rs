@@ -42,7 +42,8 @@ use crate::application::distill::Distiller;
 use crate::application::ltm_placement::{DocumentToPlace, LtmPlacement};
 use crate::domain::ltm::{DocumentBody, LtmRepository, Provenance};
 use crate::domain::models::{MemoryNode, REALITY_CCL, TenantId};
-use crate::domain::ports::{MemoryRepository, Models};
+use crate::domain::ports::{ChatModel, MemoryRepository, Models};
+use crate::domain::subjects::{Subject, select, subjects_input};
 use anyhow::{Result, anyhow};
 use serde::Deserialize;
 use serde_json::json;
@@ -151,6 +152,9 @@ pub struct IngestionService {
     placement: LtmPlacement,
     distiller: Distiller,
     tenant: TenantId,
+    /// The chat model that names a document's subjects, when linking them
+    /// is on (`[feeder] subjects`) and a chat model is configured.
+    subjects: Option<Arc<dyn ChatModel>>,
 }
 
 impl IngestionService {
@@ -164,10 +168,40 @@ impl IngestionService {
     ) -> Self {
         Self {
             placement: LtmPlacement::from_thresholds(ltm.clone(), thresholds),
+            subjects: models.chat.clone(),
             distiller: Distiller::with_models(models, embedding_dim),
             ltm,
             stm,
             tenant: TenantId(tenant.into()),
+        }
+    }
+
+    /// Link each new or changed document to the people, organizations,
+    /// places and things it is about (one chat-model call per document; see
+    /// `domain::subjects`). On by default when a chat model is configured.
+    pub fn with_subjects(mut self, on: bool) -> Self {
+        if !on {
+            self.subjects = None;
+        }
+        self
+    }
+
+    /// The subjects of a document, or `None` when linking is off or the
+    /// model call failed (logged; `neurolithe link-subjects` retries it).
+    async fn document_subjects(&self, title: &str, summary: &str) -> Option<Vec<Subject>> {
+        let chat = self.subjects.as_ref()?;
+        if summary.trim().is_empty() {
+            return Some(Vec::new());
+        }
+        match chat
+            .document_subjects(&subjects_input(Some(title), summary))
+            .await
+        {
+            Ok(drafts) => Some(select(&drafts)),
+            Err(e) => {
+                tracing::warn!("document subjects not linked (link-subjects retries): {e}");
+                None
+            }
         }
     }
 
@@ -225,6 +259,8 @@ impl IngestionService {
             _ => derive_title(&distillate.summary, &document_id),
         };
 
+        let subjects = self.document_subjects(&title, &distillate.summary).await;
+
         // 1. LTM: file the new leaf under the best concept (or inbox), then drop
         //    every older copy of this dataId.
         let (placement, replaced_leaves) = self.placement.replace_with_body(
@@ -275,6 +311,10 @@ impl IngestionService {
             &tags,
             event.ts.as_deref(),
         )?;
+        if let Some(subjects) = subjects {
+            self.stm
+                .set_document_subjects(&self.tenant, fact_id, &subjects)?;
+        }
 
         Ok(IngestOutcome::Ingested {
             data_id: document_id,
@@ -1070,5 +1110,99 @@ pub(crate) mod tests {
             IngestOutcome::Unchanged { .. }
         ));
         assert_single_version(&h, "doc_ts", "Same text.");
+    }
+
+    /// Names a fixed set of subjects (or fails), counting its calls.
+    struct SubjectsLlm {
+        fail: bool,
+        calls: std::sync::atomic::AtomicUsize,
+    }
+
+    #[async_trait]
+    impl ChatModel for SubjectsLlm {
+        async fn extract_facts(
+            &self,
+            _d: &str,
+            _c: &[CclDefinition],
+        ) -> Result<Vec<ExtractedFact>> {
+            Ok(vec![])
+        }
+        async fn generate_ccl_description(&self, _n: &str, _c: &str) -> Result<String> {
+            Ok(String::new())
+        }
+        async fn compress_context(&self, m: &str) -> Result<String> {
+            Ok(format!("summary[{}]", m.len()))
+        }
+        async fn document_subjects(
+            &self,
+            _input: &str,
+        ) -> Result<Vec<crate::domain::subjects::SubjectDraft>> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            anyhow::ensure!(!self.fail, "model unavailable");
+            Ok(serde_json::from_value(serde_json::json!([
+                {"name": "Sunrise Bakery", "type": "company"},
+                {"name": "receipt", "type": "topic"}
+            ]))
+            .unwrap())
+        }
+    }
+
+    fn subjects_harness(fail: bool) -> (Harness, Arc<SubjectsLlm>) {
+        let chat = Arc::new(SubjectsLlm {
+            fail,
+            calls: Default::default(),
+        });
+        let h = harness_with(Models::new(Arc::new(StubLlm), Some(chat.clone())));
+        (h, chat)
+    }
+
+    fn calls(chat: &SubjectsLlm) -> usize {
+        chat.calls.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// A new document is linked to its subjects; a redelivery asks nothing.
+    #[tokio::test]
+    async fn ingest_links_the_document_to_its_subjects() {
+        let (h, chat) = subjects_harness(false);
+        h.svc.ingest(&text_event("doc_s")).await.unwrap();
+        let fact = h.stm.find_document_nodes("doc_s").unwrap().remove(0);
+        assert_eq!(
+            fact.payload["subjects"],
+            serde_json::json!(["Sunrise Bakery"])
+        );
+        assert!(
+            h.stm
+                .documents_without_subjects(&h.tenant)
+                .unwrap()
+                .is_empty()
+        );
+
+        h.svc.ingest(&text_event("doc_s")).await.unwrap();
+        assert_eq!(calls(&chat), 1, "an unchanged redelivery makes no call");
+    }
+
+    /// A failed call never fails the ingest; the document is left for
+    /// `link-subjects`.
+    #[tokio::test]
+    async fn a_failed_subjects_call_leaves_the_document_for_the_backfill() {
+        let (h, chat) = subjects_harness(true);
+        let outcome = h.svc.ingest(&text_event("doc_f")).await.unwrap();
+        assert!(matches!(outcome, IngestOutcome::Ingested { .. }));
+        assert_eq!(calls(&chat), 1);
+        assert_eq!(
+            h.stm.documents_without_subjects(&h.tenant).unwrap().len(),
+            1
+        );
+    }
+
+    /// `[feeder] subjects = false`: no call, nothing linked.
+    #[tokio::test]
+    async fn subjects_off_makes_no_call() {
+        let (h, chat) = subjects_harness(false);
+        let svc = h.svc.with_subjects(false);
+        svc.ingest(&text_event("doc_o")).await.unwrap();
+        assert_eq!(calls(&chat), 0);
+        let fact = h.stm.find_document_nodes("doc_o").unwrap().remove(0);
+        assert!(fact.payload.get("subjects").is_none());
     }
 }

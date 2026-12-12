@@ -183,6 +183,7 @@ working_half_life_minutes = 30.0
 #
 # [feeder]
 # enabled = false
+# subjects = true      # link each document to the people, places, organizations and things it is about (one chat call per document)
 #
 # [bus_query]
 # enabled = false
